@@ -1,0 +1,5 @@
+To find diagrams look for the "Diagrams" folderç.
+
+All required UML diagrams for the Software Design Document (D3) are organized and stored inside the Diagrams directory, grouped systematically by diagram type for clarity and easy navigation. To preserve semantic integrity and provide a holistic view of the F-order architecture rather than fragmenting related concepts across separate files, the three domain class models (Core Booking Engine, Real-Time Communications, and Identity, Trust & Ban System) have been unified into a single comprehensive Class Diagram, while the two functional use case perspectives (Match Booking & Coordination and Attendance Accountability & Automated Ban System) have been merged into a single Use Case Diagram. 
+
+Alongside these consolidated views, the remaining Sequence, Activity, and State Machine diagrams are categorized within their respective folders to thoroughly illustrate the system's dynamic behavior, concurrency handling, and lifecycle states built on Flutter and Firebase.
