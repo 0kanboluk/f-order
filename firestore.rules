@@ -1,0 +1,118 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function matchPath(id) { return /databases/$(database)/documents/matches/$(id); }
+    function reportPath(id, target) { return /databases/$(database)/documents/matches/$(id)/reports/$(target); }
+    function contactPath(id, uid) { return /databases/$(database)/documents/matches/$(id)/contacts/$(uid); }
+    function admin() { return signed() && get(/databases/$(database)/documents/admins/$(me())).data.enabled == true; }
+    function active() { return signed() && get(userPath(me())).data.active == true; }
+    function eligible() {
+      let p = get(userPath(me())).data;
+      return p.active == true && (p.bannedAt == null || request.time >= p.bannedAt + duration.value(7,'d'));
+    }
+    function member(m, uid) { return uid in m.regular || uid in m.subs; }
+    function validString(s) { return s is string && s.size() > 0 && s.size() <= 100 && s.matches('.*[^\\s].*'); }
+    function validProfile(p) {
+      return p.keys().hasOnly(['name','phone','block','room','active','bannedAt','banMatch','noShowCount'])
+        && validString(p.name) && validString(p.block) && validString(p.room)
+        && p.phone is string && p.phone.matches('^[+][1-9][0-9]{7,14}$')
+        && p.active == true && p.bannedAt == null && p.banMatch == null && p.noShowCount == 0;
+    }
+    function validBan(target) {
+      let n = request.resource.data;
+      let id = n.banMatch;
+      let before = get(reportPath(id,target)).data.reporters;
+      let after = getAfter(reportPath(id,target)).data.reporters;
+      return active() && target != me()
+        && n.diff(resource.data).affectedKeys().hasOnly(['bannedAt','banMatch','noShowCount'])
+        && n.bannedAt == request.time && n.noShowCount == resource.data.noShowCount + 1
+        && before.size() == 3 && !(me() in before) && after == before.concat([me()]);
+    }
+    match /admins/{uid} {
+      allow get: if signed() && me() == uid;
+      // Only the Firebase project owner can grant roles using the console.
+    }
+    match /users/{uid} {
+      allow get: if signed() && (me() == uid || admin());
+      allow list: if admin();
+      allow create: if signed() && me() == uid && validProfile(request.resource.data);
+      allow update: if (admin() && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']) && request.resource.data.active is bool) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bannedAt','banMatch']) && request.resource.data.bannedAt == null && request.resource.data.banMatch == null)
+      )) || validBan(uid);
+    }
+    function validSlot(id,m) {
+      return m.keys().hasOnly(['start','end','regular','subs'])
+        && m.start is timestamp && m.end is timestamp
+        && id.matches('^[1-9][0-9]{12}$') && int(id) == m.start.toMillis()
+        && m.start.toMillis() % 3600000 == 0 && m.start.nanos() == 0
+        && m.start.hours() >= 13 && m.start.hours() <= 20
+        && m.start >= request.time - duration.value(8,'d')
+        && m.start <= request.time + duration.value(8,'d')
+        && m.end == m.start + duration.value(1,'h')
+        && m.regular == [] && m.subs == [];
+    }
+    function booking(id,old,n) {
+      return eligible() && request.time < old.start && !member(old,me())
+        && existsAfter(contactPath(id,me()))
+        && ((old.regular.size() < 14 && n.regular == old.regular.concat([me()]) && n.subs == old.subs)
+          || (old.regular.size() == 14 && old.subs.size() < 2 && n.regular == old.regular && n.subs == old.subs.concat([me()])));
+    }
+    function cancellation(id,old,n) {
+      return request.time <= old.start - duration.value(15,'m') && !existsAfter(contactPath(id,me()))
+        && ((me() in old.subs && n.regular == old.regular && n.subs == old.subs.removeAll([me()]))
+          || (me() in old.regular && old.subs.size() == 0 && n.regular == old.regular.removeAll([me()]) && n.subs == [])
+          || (me() in old.regular && old.subs.size() > 0 && n.regular == old.regular.removeAll([me()]).concat([old.subs[0]]) && n.subs == old.subs.removeAll([old.subs[0]])));
+    }
+    match /matches/{id} {
+      allow read: if active() || admin();
+      allow create: if active() && validSlot(id,request.resource.data);
+      allow update: if active() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['regular','subs'])
+        && (booking(id,resource.data,request.resource.data) || cancellation(id,resource.data,request.resource.data));
+      function currentMatch() { return get(matchPath(id)).data; }
+      function participant() { return active() && member(currentMatch(),me()); }
+      function ownContact(p) {
+        let u = get(userPath(me())).data;
+        return p.keys().hasOnly(['name','phone','block','room']) && p.name == u.name && p.phone == u.phone && p.block == u.block && p.room == u.room;
+      }
+      match /contacts/{uid} {
+        allow get: if admin() || (participant() && member(currentMatch(),uid));
+        allow create: if active() && uid == me() && ownContact(request.resource.data)
+          && !member(currentMatch(),uid) && member(getAfter(matchPath(id)).data,uid);
+        allow delete: if active() && uid == me() && member(currentMatch(),uid) && !member(getAfter(matchPath(id)).data,uid);
+      }
+      function validReport(target) {
+        let m = currentMatch();
+        return active() && me() != target && me() in m.regular && target in m.regular
+          && request.time >= m.start - duration.value(10,'m') && request.time < m.end;
+      }
+      function banApplied(target) {
+        let p = getAfter(userPath(target)).data;
+        return p.bannedAt == request.time && p.banMatch == id
+          && p.noShowCount == get(userPath(target)).data.noShowCount + 1;
+      }
+      match /reports/{target} {
+        allow get: if admin() || (active() && me() in currentMatch().regular);
+        allow create: if validReport(target) && request.resource.data.keys().hasOnly(['reporters']) && request.resource.data.reporters == [me()];
+        allow update: if validReport(target) && request.resource.data.keys().hasOnly(['reporters'])
+          && !(me() in resource.data.reporters) && request.resource.data.reporters == resource.data.reporters.concat([me()])
+          && (request.resource.data.reporters.size() != 4 || banApplied(target));
+      }
+      match /messages/{mid} {
+        allow read: if admin() || (participant() && request.time < currentMatch().end);
+        allow create: if participant() && request.time < currentMatch().end && validMessage(request.resource.data);
+        function validMessage(m) {
+          let u = get(userPath(me())).data;
+          return m.keys().hasOnly(['uid','name','room','text','createdAt','expiresAt'])
+            && m.uid == me() && m.name == u.name && m.room == u.block + '-' + u.room
+            && m.text is string && m.text.size() > 0 && m.text.size() <= 500 && m.text.matches('.*[^\\s].*')
+            && m.createdAt == request.time && m.expiresAt == currentMatch().end;
+        }
+        allow delete: if admin() && request.time >= currentMatch().end;
+      }
+    }
+  }
+}
