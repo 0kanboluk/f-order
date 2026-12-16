@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:f_order/features/booking/domain/booking_enums.dart';
-import 'package:f_order/features/booking/domain/booking_exceptions.dart';
-import 'package:f_order/features/booking/domain/booking_policy.dart';
-import 'package:f_order/features/booking/domain/match_slot.dart';
-import 'package:f_order/features/booking/domain/pitch_schedule.dart';
-import 'package:f_order/features/booking/domain/player_profile.dart';
-import 'package:f_order/features/booking/domain/roster_engine.dart';
+import 'package:forder/features/booking/domain/booking_enums.dart';
+import 'package:forder/features/booking/domain/booking_exceptions.dart';
+import 'package:forder/features/booking/domain/booking_policy.dart';
+import 'package:forder/features/booking/domain/match_slot.dart';
+import 'package:forder/features/booking/domain/pitch_schedule.dart';
+import 'package:forder/features/booking/domain/player_profile.dart';
+import 'package:forder/features/booking/domain/roster_engine.dart';
 
 void main() {
   // Kickoff: 2026-12-31 18:00 pitch-local (UTC+3) => 15:00 UTC.

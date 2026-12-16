@@ -2,11 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:f_order/features/booking/data/firestore_mappers.dart';
-import 'package:f_order/features/booking/data/match_repository.dart';
-import 'package:f_order/features/booking/domain/booking_enums.dart';
-import 'package:f_order/features/booking/domain/booking_exceptions.dart';
-import 'package:f_order/features/booking/domain/match_slot.dart';
+import 'package:forder/features/booking/data/firestore_mappers.dart';
+import 'package:forder/features/booking/data/match_repository.dart';
+import 'package:forder/features/booking/domain/booking_enums.dart';
+import 'package:forder/features/booking/domain/booking_exceptions.dart';
+import 'package:forder/features/booking/domain/match_slot.dart';
 
 void main() {
   final kickoff = DateTime.utc(2026, 12, 10, 15, 0); // 18:00 pitch-local
