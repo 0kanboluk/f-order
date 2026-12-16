@@ -1,0 +1,36 @@
+name: f_order
+description: "F-order — Dormitory Football Reservation Application."
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Material Design now ships as a standalone package (formerly
+  # package:flutter/material.dart).
+  material_ui: ^1.12.0
+
+  # Firebase (FlutterFire)
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
+  firebase_messaging: ^17.1.0
+
+  # State management
+  flutter_riverpod: ^3.5.0
+
+  # Utilities
+  intl: ^0.20.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  fake_cloud_firestore: ^4.5.0
+
+flutter:
+  uses-material-design: true
