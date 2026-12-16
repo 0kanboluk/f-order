@@ -1,0 +1,14 @@
+{
+  "name": "forder-spark-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "integration": "node --test --test-concurrency=1 integration.test.mjs",
+    "chat": "node --test --test-concurrency=1 chat_integration.test.mjs",
+    "chat-load": "node chat_load.mjs"
+  },
+  "dependencies": {
+    "@firebase/rules-unit-testing": "4.0.1",
+    "firebase": "11.10.0"
+  }
+}
