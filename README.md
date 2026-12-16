@@ -7,7 +7,7 @@ Yurtlardaki halı saha organizasyonlarının geleneksel WhatsApp grupları üzer
 ## Takım Üyeleri ve Alanları
 * **Okan Bölük (Takım Kaptanı):** Core Booking Engine (Takvim, State Yönetimi ve Rezervasyon)
 * **Yahya:** Real-Time Communications (Supabase Broadcast ile Geçici Sohbet Odaları)
-* **Katryna:** Identity, Trust & Ban System (Kayıt, P2P Şikayet Doğrulaması ve Yaptırım)
+* **Kateryna:** Identity, Trust & Ban System (Kayıt, P2P Şikayet Doğrulaması ve Yaptırım)
 
 ## Teknoloji Yığını
 * **Frontend / İstemci:** Flutter (iOS & Android)
