@@ -16,13 +16,23 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
+  if (kIsWeb) {
+    FirebaseFirestore.instance.settings = const Settings(
+      persistenceEnabled: false,
+      webExperimentalForceLongPolling: true,
+    );
+  }
+
   if (_useEmulators) {
     // Android emulators reach the host machine via 10.0.2.2.
     final host = defaultTargetPlatform == TargetPlatform.android && !kIsWeb
         ? '10.0.2.2'
         : 'localhost';
-    FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
     await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+    if (kIsWeb) {
+      await FirebaseAuth.instance.setPersistence(Persistence.SESSION);
+    }
+    FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
   }
 
   runApp(const ProviderScope(child: FOrderApp()));

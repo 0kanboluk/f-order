@@ -8,6 +8,10 @@ import '../../domain/match_slot.dart';
 import '../../domain/participation.dart';
 import '../booking_format.dart';
 
+import 'package:forder/features/identity_ban/presentation/report_button.dart';
+import 'package:forder/features/realtime_chat/chat_screen.dart';
+import 'package:forder/features/realtime_chat/chat_service.dart';
+
 /// Bottom sheet with live match details. Registered players also see the full
 /// roster with phone numbers for pre-match coordination.
 class SlotDetailsSheet extends ConsumerWidget {
@@ -39,17 +43,20 @@ class SlotDetailsSheet extends ConsumerWidget {
         error: (e, _) => Center(child: Text('Could not load match: $e')),
         data: (slot) {
           final isMember = uid != null && slot.hasPlayer(uid);
+          final chatOpen = isMember && now.isBefore(slot.endTime);
           return ListView(
             controller: controller,
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
             children: [
               Text(
                 BookingFormat.timeRange(slot.startTime, slot.endTime),
-                style: theme.textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.bold),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              Text(BookingFormat.dayLong(
-                  BookingFormat.pitchDay(slot.startTime))),
+              Text(
+                BookingFormat.dayLong(BookingFormat.pitchDay(slot.startTime)),
+              ),
               const SizedBox(height: 16),
               _InfoRow(
                 icon: Icons.sports_soccer,
@@ -63,7 +70,8 @@ class SlotDetailsSheet extends ConsumerWidget {
               ),
               _InfoRow(
                 icon: Icons.timer_outlined,
-                text: 'Arrive by '
+                text:
+                    'Arrive by '
                     '${BookingFormat.time(slot.startTime.subtract(BookingPolicy.arrivalLeadTime))}'
                     ' (10 minutes before kickoff)',
               ),
@@ -71,9 +79,35 @@ class SlotDetailsSheet extends ConsumerWidget {
                 icon: Icons.block,
                 text: slot.isCancellationAllowed(now)
                     ? 'Cancellation open until '
-                        '${BookingFormat.time(slot.startTime.subtract(BookingPolicy.cancellationCutoff))}'
+                          '${BookingFormat.time(slot.startTime.subtract(BookingPolicy.cancellationCutoff))}'
                     : 'Cancellation closed',
               ),
+              if (chatOpen) ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () {
+                    final chatService = ChatService(
+                      auth: ref.read(firebaseAuthProvider),
+                      firestore: ref.read(firestoreProvider),
+                      clock: ref.read(clockProvider),
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ChatScreen(
+                          matchId: slot.matchId,
+                          service: chatService,
+                          title: BookingFormat.timeRange(
+                            slot.startTime,
+                            slot.endTime,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: const Text('Open match chat'),
+                ),
+              ],
               const Divider(height: 32),
               if (!slot.isPersisted || slot.totalCount == 0)
                 const Text('Nobody has booked this hour yet. Be the first!')
@@ -81,11 +115,17 @@ class SlotDetailsSheet extends ConsumerWidget {
                 Text(
                   'The roster and phone numbers are visible only to players '
                   'registered for this match.',
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 )
               else
-                _Roster(matchId: slot.matchId, myUid: uid),
+                _Roster(
+                  matchId: slot.matchId,
+                  myUid: uid,
+                  canReport:
+                      slot.isRegular(uid) && slot.isReportingWindowOpen(now),
+                ),
             ],
           );
         },
@@ -95,10 +135,18 @@ class SlotDetailsSheet extends ConsumerWidget {
 }
 
 class _Roster extends ConsumerWidget {
-  const _Roster({required this.matchId, required this.myUid});
+  const _Roster({
+    required this.matchId,
+    required this.myUid,
+    required this.canReport,
+  });
 
   final String matchId;
   final String myUid;
+
+  /// Reporting is available only to regular players
+  ///    during the allowed reporting window
+  final bool canReport;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -119,11 +167,25 @@ class _Roster extends ConsumerWidget {
           children: [
             Text('Squad', style: theme.textTheme.titleMedium),
             for (final (i, p) in regulars.indexed)
-              _PlayerTile(index: i + 1, player: p, isMe: p.userId == myUid),
+              _PlayerTile(
+                index: i + 1,
+                player: p,
+                isMe: p.userId == myUid,
+                reportButton: canReport && p.userId != myUid
+                    ? ReportButton(
+                        key: ValueKey('${matchId}_${myUid}_${p.userId}'),
+                        matchId: matchId,
+                        targetUid: p.userId,
+                        targetName: p.fullName,
+                      )
+                    : null,
+              ),
             if (subs.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text('Substitutes (promoted in this order)',
-                  style: theme.textTheme.titleMedium),
+              Text(
+                'Substitutes (promoted in this order)',
+                style: theme.textTheme.titleMedium,
+              ),
               for (final (i, p) in subs.indexed)
                 _PlayerTile(index: i + 1, player: p, isMe: p.userId == myUid),
             ],
@@ -139,11 +201,15 @@ class _PlayerTile extends StatelessWidget {
     required this.index,
     required this.player,
     required this.isMe,
+    this.reportButton,
   });
 
   final int index;
   final Participation player;
   final bool isMe;
+
+  /// Optional no-show reporting action.
+  final Widget? reportButton;
 
   @override
   Widget build(BuildContext context) {
@@ -152,13 +218,15 @@ class _PlayerTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: CircleAvatar(
         radius: 14,
-        backgroundColor:
-            player.isRegular ? null : Colors.orange.shade100,
+        backgroundColor: player.isRegular ? null : Colors.orange.shade100,
         child: Text('$index', style: const TextStyle(fontSize: 12)),
       ),
       title: Text(isMe ? '${player.fullName} (you)' : player.fullName),
       subtitle: Text('Block ${player.dormBlock} · Room ${player.roomNumber}'),
-      trailing: SelectableText(player.phoneNumber),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [SelectableText(player.phoneNumber), ?reportButton],
+      ),
     );
   }
 }
@@ -171,13 +239,13 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Icon(icon, size: 18),
-            const SizedBox(width: 10),
-            Expanded(child: Text(text)),
-          ],
-        ),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Icon(icon, size: 18),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text)),
+      ],
+    ),
+  );
 }

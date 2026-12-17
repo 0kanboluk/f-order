@@ -7,8 +7,9 @@ import '../domain/pitch_schedule.dart';
 import 'booking_format.dart';
 import 'widgets/calendar_header.dart';
 import 'widgets/slot_card.dart';
+import '../../identity_ban/presentation/profile_screen.dart';
 
-/// Main dashboard: daily hourly pitch calendar (Core Booking UI).
+/// Main dashboard: daily hourly pitch calendar (Core Booking UI)
 class BookingCalendarScreen extends ConsumerWidget {
   const BookingCalendarScreen({super.key});
 
@@ -16,7 +17,7 @@ class BookingCalendarScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final days = ref.watch(bookableDaysProvider);
     var day = ref.watch(selectedDayProvider);
-    // If the date rolled over while the app was open, fall back to today.
+    // If the date rolled over while the app was open, fall back to today
     if (!days.contains(day)) day = days.first;
 
     final slotsAsync = ref.watch(daySlotsProvider(day));
@@ -27,10 +28,12 @@ class BookingCalendarScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('F-order'),
         actions: [
+          // Opens the identity module's user profile
           IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout),
-            onPressed: () => ref.read(firebaseAuthProvider).signOut(),
+            tooltip: 'My profile',
+            icon: const Icon(Icons.account_circle),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const ProfileScreen())),
           ),
         ],
       ),
@@ -56,8 +59,10 @@ class BookingCalendarScreen extends ConsumerWidget {
               error: (e, _) => Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Text('Could not load the calendar.\n$e',
-                      textAlign: TextAlign.center),
+                  child: Text(
+                    'Could not load the calendar.\n$e',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
               data: (slots) {
@@ -67,7 +72,8 @@ class BookingCalendarScreen extends ConsumerWidget {
                     : slots;
                 if (visible.isEmpty) {
                   return const Center(
-                      child: Text('No more matches today. See you tomorrow!'));
+                    child: Text('No more matches today. See you tomorrow!'),
+                  );
                 }
                 return ListView.builder(
                   padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),

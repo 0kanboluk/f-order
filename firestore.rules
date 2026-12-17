@@ -1,117 +1,631 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: admins
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - enabled: bool (required) - true grants administrative privileges
+// Access:
+//   - Only Firebase project administrators (Console / Admin SDK) can write.
+//   - Signed-in users may only get their own admin status document.
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Fields (exact keys required):
+//   - fullName: string (required, 1..100 chars, non-blank, immutable)
+//   - phoneNumber: string (required, E.164 ^[+][1-9][0-9]{7,14}$, immutable)
+//   - dormBlock: string (required, 1..100 chars, non-blank, immutable)
+//   - roomNumber: string (required, 1..100 chars, non-blank, immutable)
+//   - isActive: bool (required; true on create; admin-mutable only)
+//   - banUntil: timestamp | null (required; null on create; updated on 4th report or revoked by admin)
+//   - banMatch: string | null (required; null on create; matchId of triggering ban or null)
+//   - noShowCount: int (required, >= 0; 0 on create; incremented +1 atomically on 4th report)
+//   - createdAt: timestamp (required, == request.time on create, immutable)
+// Access:
+//   - PII protected: get restricted to owner or admin; list restricted to admin.
+//
+// Collection: fcm_tokens
+// Document ID: {uid} (Firebase Auth UID)
+// Fields (exact keys required):
+//   - tokens: list<string> (required, size <= 20, token strings 1..512 chars)
+//   - updatedAt: timestamp (required, == request.time)
+// Access:
+//   - Owner only (read, create, update, delete).
+//
+// Collection: match_slots
+// Document ID: {matchId} ("slot_<epochMillis>" on create)
+// Fields (exact keys required):
+//   - matchId: string (required, == document ID, immutable)
+//   - startTime: timestamp (required, hourly UTC 06..20 = 09:00..23:00 UTC+3, immutable)
+//   - endTime: timestamp (required, == startTime + 1h, immutable)
+//   - regularCapacity: int (required, == 14, immutable)
+//   - substituteCapacity: int (required, == 2, immutable)
+//   - regularPlayerIds: list<string> (required, size <= 14; [me()] on create)
+//   - substitutePlayerIds: list<string> (required, size <= 2, FIFO; [] on create)
+//   - createdAt: timestamp (required, == request.time on create, immutable)
+//   - updatedAt: timestamp (required, == request.time on create/update)
+//
+// Subcollection: match_slots/{matchId}/participants
+// Document ID: {uid} (Firebase Auth UID)
+// Also queried via collectionGroup('participants') where userId == request.auth.uid
+// Fields (exact keys required):
+//   - userId: string (required, == uid, immutable)
+//   - matchId: string (required, == matchId, immutable)
+//   - matchStartTime: timestamp (required, == parent match startTime, immutable)
+//   - playerType: string (required, 'REGULAR' | 'SUBSTITUTE')
+//   - status: string (required, 'BOOKED' | 'CANCELLED')
+//   - fullName: string (required, matches users/{me}, immutable except re-book)
+//   - phoneNumber: string (required, matches users/{me}, immutable except re-book)
+//   - dormBlock: string (required, matches users/{me}, immutable except re-book)
+//   - roomNumber: string (required, matches users/{me}, immutable except re-book)
+//   - bookedAt: timestamp (required, == request.time on book/re-book)
+//   - cancelledAt: timestamp | null (required; == request.time on cancel, null on book)
+//   - promotedAt: timestamp | null (required; == request.time on FIFO promotion, null on book)
+//
+// Subcollection: match_slots/{matchId}/reports
+// Document ID: {targetUid} (Firebase Auth UID of reported regular player)
+// Fields (exact keys required):
+//   - matchId: string (required, == matchId, immutable)
+//   - targetUid: string (required, == targetUid, immutable)
+//   - reporterIds: list<string> (required, size 1..13, append-only unique regular reporters)
+//   - banApplied: bool (required; false for <4 reports, true at 4th report with atomic ban)
+//   - updatedAt: timestamp (required, == request.time)
+//
+// Subcollection: match_slots/{matchId}/messages
+// Document ID: {mid} (auto-generated)
+// Fields (exact keys required):
+//   - uid: string (required, == me(), immutable)
+//   - name: string (required, == users/{me}.fullName, immutable)
+//   - room: string (required, == users/{me}.dormBlock + '-' + users/{me}.roomNumber, immutable)
+//   - text: string (required, 1..500 chars, non-blank, immutable)
+//   - createdAt: timestamp (required, == request.time, immutable)
+//   - expiresAt: timestamp (required, == match.endTime, immutable)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signed() { return request.auth != null; }
-    function me() { return request.auth.uid; }
-    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
-    function matchPath(id) { return /databases/$(database)/documents/matches/$(id); }
-    function reportPath(id, target) { return /databases/$(database)/documents/matches/$(id)/reports/$(target); }
-    function contactPath(id, uid) { return /databases/$(database)/documents/matches/$(id)/contacts/$(uid); }
-    function admin() { return signed() && get(/databases/$(database)/documents/admins/$(me())).data.enabled == true; }
-    function active() { return signed() && get(userPath(me())).data.active == true; }
-    function eligible() {
-      let p = get(userPath(me())).data;
-      return p.active == true && (p.bannedAt == null || request.time >= p.bannedAt + duration.value(7,'d'));
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
     }
-    function member(m, uid) { return uid in m.regular || uid in m.subs; }
-    function validString(s) { return s is string && s.size() > 0 && s.size() <= 100 && s.matches('.*[^\\s].*'); }
-    function validProfile(p) {
-      return p.keys().hasOnly(['name','phone','block','room','active','bannedAt','banMatch','noShowCount'])
-        && validString(p.name) && validString(p.block) && validString(p.room)
-        && p.phone is string && p.phone.matches('^[+][1-9][0-9]{7,14}$')
-        && p.active == true && p.bannedAt == null && p.banMatch == null && p.noShowCount == 0;
+
+    function me() {
+      return request.auth.uid;
     }
-    function validBan(target) {
-      let n = request.resource.data;
-      let id = n.banMatch;
-      let before = get(reportPath(id,target)).data.reporters;
-      let after = getAfter(reportPath(id,target)).data.reporters;
-      return active() && target != me()
-        && n.diff(resource.data).affectedKeys().hasOnly(['bannedAt','banMatch','noShowCount'])
-        && n.bannedAt == request.time && n.noShowCount == resource.data.noShowCount + 1
-        && before.size() == 3 && !(me() in before) && after == before.concat([me()]);
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
     }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == resource.data.uid;
+    }
+
+    function adminPath(uid) {
+      return /databases/$(database)/documents/admins/$(uid);
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function matchPath(matchId) {
+      return /databases/$(database)/documents/match_slots/$(matchId);
+    }
+
+    function participantPath(matchId, uid) {
+      return /databases/$(database)/documents/match_slots/$(matchId)/participants/$(uid);
+    }
+
+    function reportPath(matchId, targetUid) {
+      return /databases/$(database)/documents/match_slots/$(matchId)/reports/$(targetUid);
+    }
+
+    function hasExactKeys(data, allowedKeys) {
+      return data.keys().hasAll(allowedKeys) && data.keys().hasOnly(allowedKeys);
+    }
+
+    function isNonBlankString(value, maxLen) {
+      return value is string
+        && value.size() > 0
+        && value.size() <= maxLen
+        && value.matches('.*[^\\s].*');
+    }
+
+    function isNonBlankMultilineString(value, maxLen) {
+      return value is string
+        && value.size() > 0
+        && value.size() <= maxLen
+        && value.matches('(?s).*[^\\s].*');
+    }
+
+    function isValidPhoneNumber(phone) {
+      return phone is string && phone.matches('^[+][1-9][0-9]{7,14}$');
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && exists(adminPath(me()))
+        && get(adminPath(me())).data.get('enabled', false) == true;
+    }
+
+    function isActiveUser() {
+      return isAuthenticated()
+        && exists(userPath(me()))
+        && get(userPath(me())).data.get('isActive', false) == true;
+    }
+
+    function isEligibleProfile(profile) {
+      return profile.get('isActive', false) == true
+        && (profile.banUntil == null
+            || (profile.banUntil is timestamp && request.time >= profile.banUntil));
+    }
+
+    function isEligible() {
+      return isAuthenticated()
+        && exists(userPath(me()))
+        && isEligibleProfile(get(userPath(me())).data);
+    }
+
+    function isMember(matchData, uid) {
+      return uid in matchData.regularPlayerIds || uid in matchData.substitutePlayerIds;
+    }
+
+    // ===============================================================
+    // Domain Validators (used in both create and update rules)
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasExactKeys(data, [
+          'fullName', 'phoneNumber', 'dormBlock', 'roomNumber',
+          'isActive', 'banUntil', 'banMatch', 'noShowCount', 'createdAt'
+        ])
+        && isNonBlankString(data.fullName, 100)
+        && isValidPhoneNumber(data.phoneNumber)
+        && isNonBlankString(data.dormBlock, 100)
+        && isNonBlankString(data.roomNumber, 100)
+        && data.isActive is bool
+        && (data.banUntil == null || data.banUntil is timestamp)
+        && (data.banMatch == null || isNonBlankString(data.banMatch, 100))
+        && data.noShowCount is int && data.noShowCount >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminUserUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return isAdmin() && (
+        (changed.hasOnly(['isActive'])
+          && request.resource.data.isActive is bool)
+        || (changed.hasOnly(['banUntil', 'banMatch'])
+          && request.resource.data.banUntil == null
+          && request.resource.data.banMatch == null)
+      );
+    }
+
+    function isValidFourthReportTransition(before, after) {
+      return before.banApplied == false
+        && before.reporterIds is list
+        && before.reporterIds.size() == 3
+        && !(me() in before.reporterIds)
+        && after.reporterIds == before.reporterIds.concat([me()])
+        && after.banApplied == true;
+    }
+
+    function hasMatchingFourthReport(matchId, targetUid) {
+      let rPath = reportPath(matchId, targetUid);
+      return exists(rPath)
+        && existsAfter(rPath)
+        && isValidFourthReportTransition(get(rPath).data, getAfter(rPath).data);
+    }
+
+    function isValidBanUntil(oldBanUntil, newBanUntil) {
+      let sevenDays = request.time + duration.value(7, 'd');
+      let minBan = sevenDays - duration.value(5, 'm');
+      let maxBan = sevenDays + duration.value(5, 'm');
+      let hasClearlyLongerBan = oldBanUntil is timestamp && oldBanUntil > maxBan;
+      return newBanUntil is timestamp && (
+        (hasClearlyLongerBan && newBanUntil == oldBanUntil)
+        || (!hasClearlyLongerBan && (
+          (newBanUntil >= minBan && newBanUntil <= maxBan)
+          || (oldBanUntil is timestamp && oldBanUntil > sevenDays && newBanUntil == oldBanUntil)
+        ))
+      );
+    }
+
+    function isValidNoShowBanUpdate(targetUid) {
+      let next = request.resource.data;
+      return isActiveUser()
+        && targetUid != me()
+        && next.diff(resource.data).affectedKeys().hasOnly(['banUntil', 'banMatch', 'noShowCount'])
+        && next.banMatch is string
+        && resource.data.noShowCount is int
+        && next.noShowCount == resource.data.noShowCount + 1
+        && isValidBanUntil(resource.data.banUntil, next.banUntil)
+        && hasMatchingFourthReport(next.banMatch, targetUid);
+    }
+
+    function isValidFcmTokens(data) {
+      return hasExactKeys(data, ['tokens', 'updatedAt'])
+        && data.tokens is list
+        && data.tokens.size() <= 20
+        && (data.tokens.size() == 0
+            || (data.tokens[data.tokens.size() - 1] is string
+                && data.tokens[data.tokens.size() - 1].size() > 0
+                && data.tokens[data.tokens.size() - 1].size() <= 512))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidMatchSlot(matchId, data) {
+      return hasExactKeys(data, [
+          'matchId', 'startTime', 'endTime',
+          'regularCapacity', 'substituteCapacity',
+          'regularPlayerIds', 'substitutePlayerIds',
+          'createdAt', 'updatedAt'
+        ])
+        && data.matchId is string
+        && data.matchId == matchId
+        && data.matchId.size() > 0
+        && data.matchId.size() <= 100
+        && data.startTime is timestamp
+        && data.endTime is timestamp
+        && data.regularCapacity == 14
+        && data.substituteCapacity == 2
+        && data.regularPlayerIds is list && data.regularPlayerIds.size() <= 14
+        && data.substitutePlayerIds is list && data.substitutePlayerIds.size() <= 2
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSlotCreation(matchId, data) {
+      return isValidMatchSlot(matchId, data)
+        && matchId.matches('^slot_[1-9][0-9]{12}$')
+        && matchId == 'slot_' + string(data.startTime.toMillis())
+        && data.startTime.toMillis() % 3600000 == 0
+        && data.startTime.nanos() == 0
+        // Pitch hours 09:00-23:00 UTC+3 => 06:00-20:00 UTC inclusive
+        && data.startTime.hours() >= 6 && data.startTime.hours() <= 20
+        && request.time < data.startTime
+        && data.startTime <= request.time + duration.value(8, 'd')
+        && data.endTime == data.startTime + duration.value(1, 'h')
+        && data.regularPlayerIds == [me()]
+        && data.substitutePlayerIds == []
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && existsAfter(participantPath(matchId, me()))
+        && getAfter(participantPath(matchId, me())).data.status == 'BOOKED'
+        && getAfter(participantPath(matchId, me())).data.playerType == 'REGULAR';
+    }
+
+    function isValidSlotBookingUpdate(matchId, old, next) {
+      return isEligible()
+        && request.time < old.startTime
+        && !isMember(old, me())
+        && existsAfter(participantPath(matchId, me()))
+        && getAfter(participantPath(matchId, me())).data.status == 'BOOKED'
+        && (
+          (old.regularPlayerIds.size() < 14
+            && next.regularPlayerIds == old.regularPlayerIds.concat([me()])
+            && next.substitutePlayerIds == old.substitutePlayerIds
+            && getAfter(participantPath(matchId, me())).data.playerType == 'REGULAR')
+          || (old.regularPlayerIds.size() == 14
+            && old.substitutePlayerIds.size() < 2
+            && next.regularPlayerIds == old.regularPlayerIds
+            && next.substitutePlayerIds == old.substitutePlayerIds.concat([me()])
+            && getAfter(participantPath(matchId, me())).data.playerType == 'SUBSTITUTE')
+        );
+    }
+
+    function isRegularCancelWithFifoPromotion(matchId, old, next) {
+      let promoted = old.substitutePlayerIds[0];
+      return next.regularPlayerIds == old.regularPlayerIds.removeAll([me()]).concat([promoted])
+        && next.substitutePlayerIds == old.substitutePlayerIds.removeAll([promoted])
+        && existsAfter(participantPath(matchId, promoted))
+        && getAfter(participantPath(matchId, promoted)).data.playerType == 'REGULAR'
+        && getAfter(participantPath(matchId, promoted)).data.status == 'BOOKED';
+    }
+
+    function isValidSlotCancellationUpdate(matchId, old, next) {
+      return request.time < old.startTime - duration.value(10, 'm')
+        && existsAfter(participantPath(matchId, me()))
+        && getAfter(participantPath(matchId, me())).data.status == 'CANCELLED'
+        && (
+          (me() in old.substitutePlayerIds
+            && next.regularPlayerIds == old.regularPlayerIds
+            && next.substitutePlayerIds == old.substitutePlayerIds.removeAll([me()]))
+          || (me() in old.regularPlayerIds
+            && old.substitutePlayerIds.size() == 0
+            && next.regularPlayerIds == old.regularPlayerIds.removeAll([me()])
+            && next.substitutePlayerIds == [])
+          || (me() in old.regularPlayerIds
+            && old.substitutePlayerIds.size() > 0
+            && isRegularCancelWithFifoPromotion(matchId, old, next))
+        );
+    }
+
+    function isValidParticipant(matchId, uid, data) {
+      return hasExactKeys(data, [
+          'userId', 'matchId', 'matchStartTime', 'playerType', 'status',
+          'fullName', 'phoneNumber', 'dormBlock', 'roomNumber',
+          'bookedAt', 'cancelledAt', 'promotedAt'
+        ])
+        && data.userId == uid
+        && data.matchId == matchId
+        && data.matchStartTime is timestamp
+        && data.playerType in ['REGULAR', 'SUBSTITUTE']
+        && data.status in ['BOOKED', 'CANCELLED']
+        && isNonBlankString(data.fullName, 100)
+        && isValidPhoneNumber(data.phoneNumber)
+        && isNonBlankString(data.dormBlock, 100)
+        && isNonBlankString(data.roomNumber, 100)
+        && data.bookedAt is timestamp
+        && (data.cancelledAt == null || data.cancelledAt is timestamp)
+        && (data.promotedAt == null || data.promotedAt is timestamp);
+    }
+
+    function matchesCallerProfile(data) {
+      let u = get(userPath(me())).data;
+      return data.fullName == u.fullName
+        && data.phoneNumber == u.phoneNumber
+        && data.dormBlock == u.dormBlock
+        && data.roomNumber == u.roomNumber;
+    }
+
+    function matchesAfterMatchSlot(matchId, data) {
+      let afterMatch = getAfter(matchPath(matchId)).data;
+      return data.matchStartTime == afterMatch.startTime
+        && (
+          (data.playerType == 'REGULAR'
+            && me() in afterMatch.regularPlayerIds
+            && !(me() in afterMatch.substitutePlayerIds))
+          || (data.playerType == 'SUBSTITUTE'
+            && me() in afterMatch.substitutePlayerIds
+            && !(me() in afterMatch.regularPlayerIds))
+        );
+    }
+
+    function isValidParticipantBookedPayload(matchId, uid, data) {
+      return isValidParticipant(matchId, uid, data)
+        && matchesCallerProfile(data)
+        && data.status == 'BOOKED'
+        && data.bookedAt == request.time
+        && data.cancelledAt == null
+        && data.promotedAt == null
+        && existsAfter(matchPath(matchId))
+        && matchesAfterMatchSlot(matchId, data);
+    }
+
+    function isValidParticipantPromotion(matchId, uid) {
+      let oldMatch = get(matchPath(matchId)).data;
+      let afterMatch = getAfter(matchPath(matchId)).data;
+      return uid != me()
+        && resource.data.status == 'BOOKED'
+        && resource.data.playerType == 'SUBSTITUTE'
+        && me() in oldMatch.regularPlayerIds
+        && oldMatch.substitutePlayerIds.size() > 0
+        && oldMatch.substitutePlayerIds[0] == uid
+        && !(me() in afterMatch.regularPlayerIds)
+        && uid in afterMatch.regularPlayerIds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playerType', 'promotedAt'])
+        && request.resource.data.playerType == 'REGULAR'
+        && request.resource.data.promotedAt == request.time;
+    }
+
+    function isValidReport(matchId, targetUid, data) {
+      return hasExactKeys(data, ['matchId', 'targetUid', 'reporterIds', 'banApplied', 'updatedAt'])
+        && data.matchId == matchId
+        && data.targetUid == targetUid
+        && data.reporterIds is list
+        && data.reporterIds.size() >= 1
+        && data.reporterIds.size() <= 13
+        && data.banApplied is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isRegularReporterInWindow(matchData, targetUid) {
+      return me() in matchData.regularPlayerIds
+        && targetUid in matchData.regularPlayerIds
+        && request.time >= matchData.startTime - duration.value(10, 'm')
+        && request.time < matchData.endTime;
+    }
+
+    function isValidReportContext(matchId, targetUid) {
+      return isActiveUser()
+        && me() != targetUid
+        && exists(matchPath(matchId))
+        && isRegularReporterInWindow(get(matchPath(matchId)).data, targetUid);
+    }
+
+    function isTargetBanAppliedAtomically(matchId, targetUid) {
+      return exists(userPath(targetUid))
+        && existsAfter(userPath(targetUid))
+        && get(userPath(targetUid)).data.noShowCount is int
+        && getAfter(userPath(targetUid)).data.banMatch == matchId
+        && getAfter(userPath(targetUid)).data.noShowCount == get(userPath(targetUid)).data.noShowCount + 1
+        && getAfter(userPath(targetUid)).data.banUntil is timestamp;
+    }
+
+    function isValidMessage(matchId, data) {
+      let u = get(userPath(me())).data;
+      let m = get(matchPath(matchId)).data;
+      return hasExactKeys(data, ['uid', 'name', 'room', 'text', 'createdAt', 'expiresAt'])
+        && uidUnchanged()
+        && data.uid == me()
+        && data.name is string && data.name == u.fullName
+        && data.room is string && data.room == u.dormBlock + '-' + u.roomNumber
+        && isNonBlankMultilineString(data.text, 500)
+        && data.createdAt == request.time
+        && data.expiresAt is timestamp && data.expiresAt == m.endTime;
+    }
+
+    // ===============================================================
+    // Collection Group Rules
+    // ===============================================================
+
+    // Supports MatchRepository.watchMyActiveBookings collectionGroup('participants')
+    // where userId == request.auth.uid.
+    match /{path=**}/participants/{uid} {
+      allow read: if isAuthenticated() && resource.data.userId == me();
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Administrators (console / Admin SDK managed only)
     match /admins/{uid} {
-      allow get: if signed() && me() == uid;
-      // Only the Firebase project owner can grant roles using the console.
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create, update, delete: if false;
     }
+
+    // 2. User profiles (PII-protected)
     match /users/{uid} {
-      allow get: if signed() && (me() == uid || admin());
-      allow list: if admin();
-      allow create: if signed() && me() == uid && validProfile(request.resource.data);
-      allow update: if (admin() && (
-        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']) && request.resource.data.active is bool) ||
-        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bannedAt','banMatch']) && request.resource.data.bannedAt == null && request.resource.data.banMatch == null)
-      )) || validBan(uid);
+      allow get: if isAuthenticated() && (me() == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwner(uid)
+        && isValidUser(request.resource.data)
+        && request.resource.data.isActive == true
+        && request.resource.data.banUntil == null
+        && request.resource.data.banMatch == null
+        && request.resource.data.noShowCount == 0
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidUser(request.resource.data)
+        && (isValidAdminUserUpdate() || isValidNoShowBanUpdate(uid));
+      allow delete: if false;
     }
-    function validSlot(id,m) {
-      return m.keys().hasOnly(['start','end','regular','subs'])
-        && m.start is timestamp && m.end is timestamp
-        && id.matches('^[1-9][0-9]{12}$') && int(id) == m.start.toMillis()
-        && m.start.toMillis() % 3600000 == 0 && m.start.nanos() == 0
-        && m.start.hours() >= 13 && m.start.hours() <= 20
-        && m.start >= request.time - duration.value(8,'d')
-        && m.start <= request.time + duration.value(8,'d')
-        && m.end == m.start + duration.value(1,'h')
-        && m.regular == [] && m.subs == [];
+
+    // 3. Push notification tokens (owner-only)
+    match /fcm_tokens/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isValidFcmTokens(request.resource.data);
+      allow delete: if isOwner(uid);
     }
-    function booking(id,old,n) {
-      return eligible() && request.time < old.start && !member(old,me())
-        && existsAfter(contactPath(id,me()))
-        && ((old.regular.size() < 14 && n.regular == old.regular.concat([me()]) && n.subs == old.subs)
-          || (old.regular.size() == 14 && old.subs.size() < 2 && n.regular == old.regular && n.subs == old.subs.concat([me()])));
-    }
-    function cancellation(id,old,n) {
-      return request.time <= old.start - duration.value(15,'m') && !existsAfter(contactPath(id,me()))
-        && ((me() in old.subs && n.regular == old.regular && n.subs == old.subs.removeAll([me()]))
-          || (me() in old.regular && old.subs.size() == 0 && n.regular == old.regular.removeAll([me()]) && n.subs == [])
-          || (me() in old.regular && old.subs.size() > 0 && n.regular == old.regular.removeAll([me()]).concat([old.subs[0]]) && n.subs == old.subs.removeAll([old.subs[0]])));
-    }
-    match /matches/{id} {
-      allow read: if active() || admin();
-      allow create: if active() && validSlot(id,request.resource.data);
-      allow update: if active() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['regular','subs'])
-        && (booking(id,resource.data,request.resource.data) || cancellation(id,resource.data,request.resource.data));
-      function currentMatch() { return get(matchPath(id)).data; }
-      function participant() { return active() && member(currentMatch(),me()); }
-      function ownContact(p) {
-        let u = get(userPath(me())).data;
-        return p.keys().hasOnly(['name','phone','block','room']) && p.name == u.name && p.phone == u.phone && p.block == u.block && p.room == u.room;
+
+    // 4. Match slots and nested subcollections
+    match /match_slots/{matchId} {
+      allow read: if isActiveUser() || isAdmin();
+      allow create: if isActiveUser()
+        && isEligible()
+        && isValidSlotCreation(matchId, request.resource.data);
+      allow update: if isActiveUser()
+        && isValidMatchSlot(matchId, request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['regularPlayerIds', 'substitutePlayerIds', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && (
+          isValidSlotBookingUpdate(matchId, resource.data, request.resource.data)
+          || isValidSlotCancellationUpdate(matchId, resource.data, request.resource.data)
+        );
+      allow delete: if false;
+
+      // 5. Match participants (active roster & booking/cancel/promotion audit)
+      match /participants/{uid} {
+        allow read: if isAdmin()
+          || (isActiveUser()
+              && (uid == me()
+                  || (exists(matchPath(matchId))
+                      && isMember(get(matchPath(matchId)).data, me()))));
+
+        allow create: if isActiveUser()
+          && uid == me()
+          && isValidParticipantBookedPayload(matchId, uid, request.resource.data)
+          && (!exists(matchPath(matchId))
+              || !isMember(get(matchPath(matchId)).data, me()));
+
+        allow update: if isActiveUser()
+          && isValidParticipant(matchId, uid, request.resource.data)
+          && exists(matchPath(matchId))
+          && existsAfter(matchPath(matchId))
+          && (
+            // Case 1: Re-booking after a previous cancellation
+            (uid == me()
+              && resource.data.status == 'CANCELLED'
+              && !isMember(get(matchPath(matchId)).data, me())
+              && isValidParticipantBookedPayload(matchId, uid, request.resource.data))
+            // Case 2: Self cancellation
+            || (uid == me()
+              && resource.data.status == 'BOOKED'
+              && isMember(get(matchPath(matchId)).data, me())
+              && !isMember(getAfter(matchPath(matchId)).data, me())
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt'])
+              && request.resource.data.status == 'CANCELLED'
+              && request.resource.data.cancelledAt == request.time)
+            // Case 3: FIFO substitute promotion triggered by a cancelling regular
+            || isValidParticipantPromotion(matchId, uid)
+          );
+
+        allow delete: if false;
       }
-      match /contacts/{uid} {
-        allow get: if admin() || (participant() && member(currentMatch(),uid));
-        allow create: if active() && uid == me() && ownContact(request.resource.data)
-          && !member(currentMatch(),uid) && member(getAfter(matchPath(id)).data,uid);
-        allow delete: if active() && uid == me() && member(currentMatch(),uid) && !member(getAfter(matchPath(id)).data,uid);
+
+      // 6. No-show reports (regular players only, 10m before kickoff until match end)
+      match /reports/{targetUid} {
+        allow read: if isAdmin()
+          || (isActiveUser()
+              && exists(matchPath(matchId))
+              && me() in get(matchPath(matchId)).data.regularPlayerIds);
+
+        allow create: if isValidReportContext(matchId, targetUid)
+          && isValidReport(matchId, targetUid, request.resource.data)
+          && request.resource.data.reporterIds == [me()]
+          && request.resource.data.banApplied == false
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isValidReportContext(matchId, targetUid)
+          && isValidReport(matchId, targetUid, request.resource.data)
+          && request.resource.data.matchId == resource.data.matchId
+          && request.resource.data.targetUid == resource.data.targetUid
+          && resource.data.reporterIds is list
+          && !(me() in resource.data.reporterIds)
+          && request.resource.data.reporterIds == resource.data.reporterIds.concat([me()])
+          && request.resource.data.updatedAt == request.time
+          && (
+            (resource.data.banApplied == false
+              && request.resource.data.reporterIds.size() < 4
+              && request.resource.data.banApplied == false)
+            || (resource.data.banApplied == false
+              && request.resource.data.reporterIds.size() == 4
+              && request.resource.data.banApplied == true
+              && isTargetBanAppliedAtomically(matchId, targetUid))
+            || (resource.data.banApplied == true
+              && request.resource.data.banApplied == true)
+          );
+
+        allow delete: if false;
       }
-      function validReport(target) {
-        let m = currentMatch();
-        return active() && me() != target && me() in m.regular && target in m.regular
-          && request.time >= m.start - duration.value(10,'m') && request.time < m.end;
-      }
-      function banApplied(target) {
-        let p = getAfter(userPath(target)).data;
-        return p.bannedAt == request.time && p.banMatch == id
-          && p.noShowCount == get(userPath(target)).data.noShowCount + 1;
-      }
-      match /reports/{target} {
-        allow get: if admin() || (active() && me() in currentMatch().regular);
-        allow create: if validReport(target) && request.resource.data.keys().hasOnly(['reporters']) && request.resource.data.reporters == [me()];
-        allow update: if validReport(target) && request.resource.data.keys().hasOnly(['reporters'])
-          && !(me() in resource.data.reporters) && request.resource.data.reporters == resource.data.reporters.concat([me()])
-          && (request.resource.data.reporters.size() != 4 || banApplied(target));
-      }
+
+      // 7. Match chat messages (active participants before endTime; admin purge after endTime)
       match /messages/{mid} {
-        allow read: if admin() || (participant() && request.time < currentMatch().end);
-        allow create: if participant() && request.time < currentMatch().end && validMessage(request.resource.data);
-        function validMessage(m) {
-          let u = get(userPath(me())).data;
-          return m.keys().hasOnly(['uid','name','room','text','createdAt','expiresAt'])
-            && m.uid == me() && m.name == u.name && m.room == u.block + '-' + u.room
-            && m.text is string && m.text.size() > 0 && m.text.size() <= 500 && m.text.matches('.*[^\\s].*')
-            && m.createdAt == request.time && m.expiresAt == currentMatch().end;
-        }
-        allow delete: if admin() && request.time >= currentMatch().end;
+        allow read: if isAdmin()
+          || (isActiveUser()
+              && exists(matchPath(matchId))
+              && isMember(get(matchPath(matchId)).data, me())
+              && request.time < get(matchPath(matchId)).data.endTime);
+
+        allow create: if isActiveUser()
+          && exists(matchPath(matchId))
+          && isMember(get(matchPath(matchId)).data, me())
+          && request.time < get(matchPath(matchId)).data.endTime
+          && isValidMessage(matchId, request.resource.data);
+
+        allow update: if false;
+
+        allow delete: if isAdmin()
+          && exists(matchPath(matchId))
+          && request.time >= get(matchPath(matchId)).data.endTime;
       }
     }
   }

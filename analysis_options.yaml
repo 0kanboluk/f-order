@@ -5,6 +5,9 @@ analyzer:
     - functions/**
     - F-Order_D3_SDD/**
     - build/**
+    - android/**
+    - ios/**
+    - web/**
 
 linter:
   rules:
