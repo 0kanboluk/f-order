@@ -41,6 +41,7 @@ class SlotDetailsSheet extends ConsumerWidget {
         error: (e, _) => Center(child: Text('Could not load match: $e')),
         data: (slot) {
           final isMember = uid != null && slot.hasPlayer(uid);
+          final chatOpen = isMember && now.isBefore(slot.endTime);
           return ListView(
             controller: controller,
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -79,6 +80,32 @@ class SlotDetailsSheet extends ConsumerWidget {
                           '${BookingFormat.time(slot.startTime.subtract(BookingPolicy.cancellationCutoff))}'
                     : 'Cancellation closed',
               ),
+              if (chatOpen) ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () {
+                    final chatService = ChatService(
+                      auth: ref.read(firebaseAuthProvider),
+                      firestore: ref.read(firestoreProvider),
+                      clock: ref.read(clockProvider),
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ChatScreen(
+                          matchId: slot.matchId,
+                          service: chatService,
+                          title: BookingFormat.timeRange(
+                            slot.startTime,
+                            slot.endTime,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: const Text('Open match chat'),
+                ),
+              ],
               const Divider(height: 32),
               if (!slot.isPersisted || slot.totalCount == 0)
                 const Text('Nobody has booked this hour yet. Be the first!')

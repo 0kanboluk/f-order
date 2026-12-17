@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/features/realtime_chat/chat_validator.dart';
+import 'package:forder/features/realtime_chat/chat_validator.dart';
 
 void main() {
   test('trims valid text', () => expect(validateChatText(' hello '), 'hello'));
