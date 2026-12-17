@@ -16,7 +16,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final _name = TextEditingController();
-  final _email = TextEditingController();
   final _phone = TextEditingController();
   final _block = TextEditingController();
   final _room = TextEditingController();
@@ -31,7 +30,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   void dispose() {
     for (final controller in [
       _name,
-      _email,
       _phone,
       _block,
       _room,
@@ -57,7 +55,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       await ref
           .read(authServiceProvider)
           .register(
-            email: _email.text,
             password: _password.text,
             fullName: _name.text,
             phoneNumber: _phone.text,
@@ -72,7 +69,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       if (mounted) {
         setState(
           () => _error =
-              'Registration could not be completed. Please check your details.',
+              'Registration could not be completed. This phone number may already be registered.',
         );
       }
     } finally {
@@ -85,6 +82,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     required TextEditingController controller,
     required String label,
     required String? Function(String?) validator,
+    String? hintText,
     TextInputType? keyboardType,
     bool obscureText = false,
   }) {
@@ -92,7 +90,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       padding: const EdgeInsets.only(bottom: 16),
       child: TextFormField(
         controller: controller,
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(labelText: label, hintText: hintText),
         validator: validator,
         keyboardType: keyboardType,
         obscureText: obscureText,
@@ -107,61 +105,65 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Create account')),
       body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              _field(
-                controller: _name,
-                label: 'Full name',
-                validator: ProfileValidator.validateFullName,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  _field(
+                    controller: _name,
+                    label: 'Full name',
+                    validator: ProfileValidator.validateFullName,
+                  ),
+                  _field(
+                    controller: _phone,
+                    label: 'Phone number',
+                    hintText: '0555 123 45 67',
+                    validator: ProfileValidator.validatePhoneNumber,
+                    keyboardType: TextInputType.phone,
+                  ),
+                  _field(
+                    controller: _block,
+                    label: 'Dormitory block',
+                    hintText: 'e.g. C',
+                    validator: ProfileValidator.validateDormBlock,
+                  ),
+                  _field(
+                    controller: _room,
+                    label: 'Room number',
+                    hintText: 'e.g. 813',
+                    validator: ProfileValidator.validateRoomNumber,
+                  ),
+                  _field(
+                    controller: _password,
+                    label: 'Password',
+                    validator: ProfileValidator.validatePassword,
+                    obscureText: true,
+                  ),
+                  _field(
+                    controller: _confirmation,
+                    label: 'Confirm password',
+                    validator: (value) =>
+                        ProfileValidator.validatePasswordConfirmation(
+                          value,
+                          _password.text,
+                        ),
+                    obscureText: true,
+                  ),
+                  if (_error != null) ...[
+                    Text(_error!, style: const TextStyle(color: Colors.red)),
+                    const SizedBox(height: 12),
+                  ],
+                  FilledButton(
+                    onPressed: _busy ? null : _register,
+                    child: Text(_busy ? 'Creating account...' : 'Register'),
+                  ),
+                ],
               ),
-              _field(
-                controller: _email,
-                label: 'Email',
-                validator: ProfileValidator.validateEmail,
-                keyboardType: TextInputType.emailAddress,
-              ),
-              _field(
-                controller: _phone,
-                label: 'Phone number (+90...)',
-                validator: ProfileValidator.validatePhoneNumber,
-                keyboardType: TextInputType.phone,
-              ),
-              _field(
-                controller: _block,
-                label: 'Dormitory block',
-                validator: ProfileValidator.validateDormBlock,
-              ),
-              _field(
-                controller: _room,
-                label: 'Room number',
-                validator: ProfileValidator.validateRoomNumber,
-              ),
-              _field(
-                controller: _password,
-                label: 'Password',
-                validator: ProfileValidator.validatePassword,
-                obscureText: true,
-              ),
-              _field(
-                controller: _confirmation,
-                label: 'Confirm password',
-                validator: (value) =>
-                    ProfileValidator.validatePasswordConfirmation(
-                      value,
-                      _password.text,
-                    ),
-                obscureText: true,
-              ),
-              if (_error != null)
-                Text(_error!, style: const TextStyle(color: Colors.red)),
-              FilledButton(
-                onPressed: _busy ? null : _register,
-                child: Text(_busy ? 'Creating account...' : 'Register'),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -152,8 +152,18 @@ void main() {
       expect(ProfileValidator.validateFullName('   '), isNotNull);
     });
 
-    test('Accepts international phone numbers', () {
+    test('Accepts international and local Turkish phone numbers', () {
       expect(ProfileValidator.validatePhoneNumber('+905551234567'), isNull);
+      expect(ProfileValidator.validatePhoneNumber('0555 123 45 67'), isNull);
+      expect(ProfileValidator.validatePhoneNumber('5551234567'), isNull);
+      expect(
+        ProfileValidator.normalizePhoneNumber('0555 123 45 67'),
+        '+905551234567',
+      );
+      expect(
+        ProfileValidator.phoneToAuthEmail('0555 123 45 67'),
+        '905551234567@phone.forder.app',
+      );
     });
 
     test('Rejects invalid phone numbers', () {

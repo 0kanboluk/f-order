@@ -18,12 +18,38 @@ class ProfileValidator {
     return null;
   }
 
-  /// Validates a phone number in international format
+  /// Normalizes user phone input (including Turkish 05xx / 5xx formats) to E.164
+  static String normalizePhoneNumber(String raw) {
+    final compact = raw.trim().replaceAll(RegExp(r'[\s\-\(\)]'), '');
+    if (compact.isEmpty) return '';
+    if (compact.startsWith('+')) return compact;
+    if (RegExp(r'^05[0-9]{9}$').hasMatch(compact)) {
+      return '+90${compact.substring(1)}';
+    }
+    if (RegExp(r'^5[0-9]{9}$').hasMatch(compact)) {
+      return '+90$compact';
+    }
+    if (RegExp(r'^905[0-9]{9}$').hasMatch(compact)) {
+      return '+$compact';
+    }
+    return compact;
+  }
+
+  /// Derives the internal Firebase Auth email identifier for a validated phone number
+  static String phoneToAuthEmail(String rawPhone) {
+    final normalized = normalizePhoneNumber(rawPhone);
+    final digits = normalized.startsWith('+')
+        ? normalized.substring(1)
+        : normalized;
+    return '$digits@phone.forder.app';
+  }
+
+  /// Validates a phone number (accepts +90..., 05..., or 5... mobile numbers)
   static String? validatePhoneNumber(String? value) {
-    final phone = value?.trim() ?? '';
+    final phone = normalizePhoneNumber(value ?? '');
 
     if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
-      return 'Enter a valid international phone number';
+      return 'Enter a valid phone number (e.g. 0555 123 45 67 or +905551234567)';
     }
     return null;
   }

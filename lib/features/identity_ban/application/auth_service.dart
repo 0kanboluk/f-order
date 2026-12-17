@@ -17,9 +17,8 @@ class AuthService {
   /// Observes authentication state changes
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
-  /// Registers a new Firebase account and creates its user profile
+  /// Registers a new Firebase account and creates its user profile using phone + password
   Future<AppUser> register({
-    required String email,
     required String password,
     required String fullName,
     required String phoneNumber,
@@ -28,7 +27,6 @@ class AuthService {
   }) async {
     // Validate registration data before accessing Firebase
     final errors = [
-      ProfileValidator.validateEmail(email),
       ProfileValidator.validatePassword(password),
       ProfileValidator.validateFullName(fullName),
       ProfileValidator.validatePhoneNumber(phoneNumber),
@@ -40,9 +38,12 @@ class AuthService {
       throw ArgumentError(errors.first);
     }
 
+    final normalizedPhone = ProfileValidator.normalizePhoneNumber(phoneNumber);
+    final authEmail = ProfileValidator.phoneToAuthEmail(normalizedPhone);
+
     // Create an authentication account using Firebase
     final credential = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
+      email: authEmail,
       password: password,
     );
 
@@ -56,7 +57,7 @@ class AuthService {
     final user = AppUser(
       uid: firebaseUser.uid,
       fullName: fullName.trim(),
-      phoneNumber: phoneNumber.trim(),
+      phoneNumber: normalizedPhone,
       dormBlock: dormBlock.trim().toUpperCase(),
       roomNumber: roomNumber.trim(),
     );
@@ -67,13 +68,20 @@ class AuthService {
     return user;
   }
 
-  /// Authenticates an existing user with email and password
+  /// Authenticates an existing user with phone number and password
   Future<AppUser> login({
-    required String email,
+    required String phoneNumber,
     required String password,
   }) async {
+    final phoneError = ProfileValidator.validatePhoneNumber(phoneNumber);
+    if (phoneError != null) {
+      throw ArgumentError(phoneError);
+    }
+
+    final authEmail = ProfileValidator.phoneToAuthEmail(phoneNumber);
+
     final credential = await _auth.signInWithEmailAndPassword(
-      email: email.trim(),
+      email: authEmail,
       password: password,
     );
 
@@ -100,17 +108,6 @@ class AuthService {
       await _auth.signOut();
       rethrow;
     }
-  }
-
-  /// Sends a password reset email
-  Future<void> resetPassword(String email) async {
-    final error = ProfileValidator.validateEmail(email);
-
-    if (error != null) {
-      throw ArgumentError(error);
-    }
-
-    await _auth.sendPasswordResetEmail(email: email.trim());
   }
 
   /// Ends the current authentication session

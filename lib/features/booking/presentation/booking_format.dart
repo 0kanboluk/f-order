@@ -9,6 +9,7 @@ class BookingFormat {
   static final _hm = DateFormat('HH:mm');
   static final _dayShort = DateFormat('EEE');
   static final _dayLong = DateFormat('EEEE, d MMMM');
+  static final _monthYear = DateFormat('MMMM yyyy');
   static final _dateTime = DateFormat('d MMM, HH:mm');
 
   static String time(DateTime instant) =>
@@ -23,6 +24,7 @@ class BookingFormat {
   /// [day] is a pitch-local wall date (see [PitchSchedule.dayOf]).
   static String weekdayShort(DateTime day) => _dayShort.format(day);
   static String dayLong(DateTime day) => _dayLong.format(day);
+  static String monthYear(DateTime day) => _monthYear.format(day);
 
   /// Pitch-local calendar day of an instant.
   static DateTime pitchDay(DateTime instant) => PitchSchedule.dayOf(instant);

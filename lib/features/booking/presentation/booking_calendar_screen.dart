@@ -37,53 +37,68 @@ class BookingCalendarScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          const ArrivalRuleBanner(),
-          const BookingRestrictionBanner(),
-          const NextMatchCard(),
-          const DaySelector(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                BookingFormat.dayLong(day),
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            ),
-          ),
-          Expanded(
-            child: slotsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: CustomScrollView(
+            slivers: [
+              const SliverToBoxAdapter(child: ArrivalRuleBanner()),
+              const SliverToBoxAdapter(child: BookingRestrictionBanner()),
+              const SliverToBoxAdapter(child: NextMatchCard()),
+              const SliverToBoxAdapter(child: DaySelector()),
+              SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
                   child: Text(
-                    'Could not load the calendar.\n$e',
-                    textAlign: TextAlign.center,
+                    BookingFormat.dayLong(day),
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
-              data: (slots) {
-                // Hide matches that already finished today.
-                final visible = isToday
-                    ? slots.where((s) => s.endTime.isAfter(now)).toList()
-                    : slots;
-                if (visible.isEmpty) {
-                  return const Center(
-                    child: Text('No more matches today. See you tomorrow!'),
+              slotsAsync.when(
+                loading: () => const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (e, _) => SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        'Could not load the calendar.\n$e',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                ),
+                data: (slots) {
+                  // Hide matches that already finished today.
+                  final visible = isToday
+                      ? slots.where((s) => s.endTime.isAfter(now)).toList()
+                      : slots;
+                  if (visible.isEmpty) {
+                    return const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Text('No more matches today. See you tomorrow!'),
+                      ),
+                    );
+                  }
+                  return SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 24),
+                    sliver: SliverList.builder(
+                      itemCount: visible.length,
+                      itemBuilder: (_, i) => SlotCard(slot: visible[i]),
+                    ),
                   );
-                }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
-                  itemCount: visible.length,
-                  itemBuilder: (_, i) => SlotCard(slot: visible[i]),
-                );
-              },
-            ),
+                },
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
