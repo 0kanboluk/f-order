@@ -30,15 +30,15 @@ class ReportRepository {
     final targetRef = _db.collection('users').doc(targetUid);
 
     return _db.runTransaction<NoShowReport>((transaction) async {
-      // Read all required documents before performing any writes.
-      // Note: users/{targetUid} is intentionally NOT read because user profiles
-      // contain PII protected by Firestore Security Rules (owner/admin only).
+      // Read all required documents before performing any writes
       final matchSnapshot = await transaction.get(matchRef);
       final reporterSnapshot = await transaction.get(reporterRef);
+      final targetSnapshot = await transaction.get(targetRef);
       final reportSnapshot = await transaction.get(reportRef);
 
       final matchData = matchSnapshot.data();
       final reporterData = reporterSnapshot.data();
+      final targetData = targetSnapshot.data();
       final reportData = reportSnapshot.data();
 
       if (matchData == null) {
@@ -47,6 +47,10 @@ class ReportRepository {
 
       if (reporterData == null || reporterData['isActive'] != true) {
         throw StateError('Reporter account is not active');
+      }
+
+      if (targetData == null) {
+        throw StateError('Reported user not found');
       }
 
       final now = _clock().toUtc();
@@ -103,14 +107,25 @@ class ReportRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-      // Apply the ban atomically on the 4th independent report without reading
-      // target PII; Firestore Security Rules verify the 4th-report transition.
+      // Apply the ban only once for this match and target
       if (shouldApplyBan) {
         final proposedBanUntil = BanPolicy.calculateBanUntil(now);
 
+        final existingBan = targetData['banUntil'];
+
+        final existingBanUntil = existingBan is Timestamp
+            ? existingBan.toDate()
+            : null;
+
+        // Never shorten an existing, longer ban
+        final banUntil =
+            existingBanUntil != null &&
+                existingBanUntil.isAfter(proposedBanUntil)
+            ? existingBanUntil
+            : proposedBanUntil;
+
         transaction.update(targetRef, {
-          'banUntil': Timestamp.fromDate(proposedBanUntil),
-          'banMatch': matchId,
+          'banUntil': Timestamp.fromDate(banUntil),
           'noShowCount': FieldValue.increment(1),
         });
       }

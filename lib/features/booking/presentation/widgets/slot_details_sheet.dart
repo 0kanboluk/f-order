@@ -9,8 +9,6 @@ import '../../domain/participation.dart';
 import '../booking_format.dart';
 
 import 'package:forder/features/identity_ban/presentation/report_button.dart';
-import 'package:forder/features/realtime_chat/chat_screen.dart';
-import 'package:forder/features/realtime_chat/chat_service.dart';
 
 /// Bottom sheet with live match details. Registered players also see the full
 /// roster with phone numbers for pre-match coordination.

@@ -171,18 +171,21 @@ void main() {
       );
     });
 
-    test('Records banMatch on the banned user profile atomically', () async {
+    test('Preserves an existing longer ban', () async {
+      final existingBan = now.add(const Duration(days: 14));
+
+      await db.collection('users').doc(targetUid).update({
+        'banUntil': Timestamp.fromDate(existingBan),
+      });
+
       for (final uid in ['player1', 'player2', 'player3', 'player4']) {
         await report(uid);
       }
 
       final target = await readTarget();
 
-      expect(target['banMatch'], matchId);
-      expect(
-        (target['banUntil'] as Timestamp).toDate().toUtc(),
-        now.add(const Duration(days: 7)),
-      );
+      expect((target['banUntil'] as Timestamp).toDate().toUtc(), existingBan);
+
       expect(target['noShowCount'], 1);
     });
   });

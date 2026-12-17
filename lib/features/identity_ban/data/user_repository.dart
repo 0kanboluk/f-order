@@ -56,7 +56,6 @@ class UserRepository {
         'roomNumber': user.roomNumber,
         'isActive': true,
         'banUntil': null,
-        'banMatch': null,
         'noShowCount': 0,
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -95,6 +94,6 @@ class UserRepository {
   ///
   /// Only authorized administrators may perform this operation
   Future<void> revokeBan(String uid) async {
-    await _users.doc(uid).update({'banUntil': null, 'banMatch': null});
+    await _users.doc(uid).update({'banUntil': null});
   }
 }
