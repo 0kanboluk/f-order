@@ -26,7 +26,8 @@ class SlotCard extends ConsumerWidget {
 
     final status = slot.statusAt(now);
     final myRole = uid == null ? null : slot.roleOf(uid);
-    final canBook = profile?.canBook(now) ?? false;
+    final canBook = (ref.watch(pitchProvider).value?.open ?? true) &&
+        (profile?.canBook(now) ?? false);
 
     return Card(
       clipBehavior: Clip.antiAlias,

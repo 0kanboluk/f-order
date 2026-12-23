@@ -5,6 +5,7 @@ import '../../../core/providers.dart';
 import '../application/booking_providers.dart';
 import '../domain/pitch_schedule.dart';
 import 'booking_format.dart';
+import 'notification_inbox.dart';
 import 'widgets/calendar_header.dart';
 import 'widgets/slot_card.dart';
 import '../../identity_ban/presentation/profile_screen.dart';
@@ -15,6 +16,7 @@ class BookingCalendarScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pitch = ref.watch(pitchProvider).value;
     final days = ref.watch(bookableDaysProvider);
     var day = ref.watch(selectedDayProvider);
     // If the date rolled over while the app was open, fall back to today
@@ -26,8 +28,15 @@ class BookingCalendarScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('F-order'),
+        title: Text(pitch?.name ?? 'F-order', overflow: TextOverflow.ellipsis),
         actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const NotificationInbox()),
+            ),
+          ),
           // Opens the identity module's user profile
           IconButton(
             tooltip: 'My profile',
@@ -42,6 +51,10 @@ class BookingCalendarScreen extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: 760),
           child: CustomScrollView(
             slivers: [
+              if (pitch?.open == false)
+                const SliverToBoxAdapter(
+                  child: ListTile(title: Text('New bookings are paused.')),
+                ),
               const SliverToBoxAdapter(child: ArrivalRuleBanner()),
               const SliverToBoxAdapter(child: BookingRestrictionBanner()),
               const SliverToBoxAdapter(child: NextMatchCard()),

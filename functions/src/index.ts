@@ -26,13 +26,14 @@ function formatPitchKickoff(startTime: Timestamp | undefined): string {
  * player via Firebase Cloud Messaging.
  */
 export const notifyPromotedSubstitute = onDocumentUpdated(
-  "match_slots/{matchId}/participants/{userId}",
+  "match_slots/{matchId}/roster/{userId}",
   async (event) => {
     const before = event.data?.before.data();
     const after = event.data?.after.data();
     if (!before || !after) return;
 
     const wasPromoted =
+      before.status === "BOOKED" &&
       before.playerType === "SUBSTITUTE" &&
       after.playerType === "REGULAR" &&
       after.status === "BOOKED";
@@ -40,6 +41,22 @@ export const notifyPromotedSubstitute = onDocumentUpdated(
     if (!wasPromoted) return;
 
     const { matchId, userId } = event.params;
+    // One inbox entry per event, even when Firestore retries delivery.
+    const inbox = db.collection("users").doc(userId)
+      .collection("notifications").doc(event.id);
+    await db.runTransaction(async tx => {
+      if ((await tx.get(inbox)).exists) return;
+      tx.create(inbox, {
+        type: "SUBSTITUTE_PROMOTED",
+        matchId,
+        matchStartTime: after.matchStartTime,
+        createdAt: FieldValue.serverTimestamp(),
+        readAt: null,
+      });
+    });
+    // FCM has no local emulator. Never send real push during emulator tests.
+    if (process.env.FUNCTIONS_EMULATOR || process.env.FIRESTORE_EMULATOR_HOST) return;
+
     const tokenDoc = await db.collection("fcm_tokens").doc(userId).get();
     const tokens = (tokenDoc.data()?.tokens as string[] | undefined) ?? [];
 
@@ -96,3 +113,4 @@ export const notifyPromotedSubstitute = onDocumentUpdated(
     });
   }
 );
+export {registerPin, loginPin} from "./pin";

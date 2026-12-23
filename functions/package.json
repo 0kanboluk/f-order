@@ -2,7 +2,7 @@
   "name": "f-order-functions",
   "description": "Cloud Functions for F-order (Core Booking Engine promotion alerts)",
   "scripts": {
-    "build": "tsc",
+    "build": "node node_modules/typescript/bin/tsc",
     "build:watch": "tsc --watch",
     "serve": "npm run build && firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions"

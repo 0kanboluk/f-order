@@ -19,7 +19,7 @@ import { environment, fixture, slot, slotId, chat, match, message, user } from '
 
 let env;
 let id;
-const as = (uid) => env.authenticatedContext(uid).firestore();
+const as = (uid) => env.authenticatedContext(uid, {pinSession:true}).firestore();
 const seed = (fn) => env.withSecurityRulesDisabled((c) => fn(c.firestore()));
 let m;
 
@@ -55,13 +55,13 @@ test('regular sends and substitute reads and replies', async () => {
 test('outsider cannot query, read, or send', async () => {
   await setDoc(message(as('a'), id, 'one'), chat('a', m.endTime));
   await assertFails(getDoc(message(as('c'), id, 'one')));
-  await assertFails(getDocs(collection(as('c'), 'match_slots', id, 'messages')));
+  await assertFails(getDocs(collection(as('c'), 'match_slots', id, 'chatMessages')));
   await assertFails(setDoc(message(as('c'), id, 'two'), chat('c', m.endTime)));
 });
 
 test('anonymous denied', async () => {
   await assertFails(
-    getDocs(collection(env.unauthenticatedContext().firestore(), 'match_slots', id, 'messages')),
+    getDocs(collection(env.unauthenticatedContext().firestore(), 'match_slots', id, 'chatMessages')),
   );
 });
 
@@ -85,16 +85,21 @@ test('live listener receives another participant message', async () => {
   let unsubscribe = () => {};
   let timeout;
   try {
+    // Wait for the initial server snapshot so this tests a live change.
+    let ready;
+    const listening = new Promise(resolve => { ready = resolve; });
     const seen = new Promise((resolve, reject) => {
       timeout = setTimeout(() => reject(Error('No listener update within 10 seconds')), 10000);
       unsubscribe = onSnapshot(
-        query(collection(b, 'match_slots', id, 'messages'), orderBy('createdAt', 'desc'), limit(100)),
+        query(collection(b, 'match_slots', id, 'chatMessages'), orderBy('createdAt', 'desc'), limit(100)),
         (s) => {
+          if (!s.metadata.fromCache) ready();
           if (s.docs.some((d) => d.id === 'live')) resolve();
         },
         reject,
       );
     });
+    await Promise.race([listening, seen]);
     await Promise.all([seen, setDoc(message(a, id, 'live'), chat('a', m.endTime))]);
   } finally {
     clearTimeout(timeout);

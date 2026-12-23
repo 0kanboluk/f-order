@@ -11,8 +11,8 @@ try {
   const id = slotId(startMs);
   const m = slot(startMs, ['a', 'b']);
   await fixture(env, ['a', 'b'], id, m);
-  const a = env.authenticatedContext('a').firestore();
-  const b = env.authenticatedContext('b').firestore();
+  const a = env.authenticatedContext('a', {pinSession:true}).firestore();
+  const b = env.authenticatedContext('b', {pinSession:true}).firestore();
 
   for (let i = 0; i < 20; i++) {
     let stop = () => {};
@@ -25,7 +25,7 @@ try {
       const observed = new Promise((resolve, reject) => {
         timer = setTimeout(() => reject(Error('listener timeout')), 10000);
         stop = onSnapshot(
-          collection(b, 'match_slots', id, 'messages'),
+          collection(b, 'match_slots', id, 'chatMessages'),
           (s) => {
             initialResolve();
             if (s.docs.some((d) => d.id === key) && start !== undefined) {

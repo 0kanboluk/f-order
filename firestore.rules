@@ -1,7 +1,10 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model
+// Data Model and Access
+// App access requires a PIN session or an enabled administrator.
+// Authentication internals and legacy participants/messages paths are
+// server-only by default. Only backend code creates user profiles.
 // ===============================================================
 //
 // Collection: admins
@@ -17,7 +20,6 @@ rules_version = '2';
 // Fields (exact keys required):
 //   - fullName: string (required, 1..100 chars, non-blank, immutable)
 //   - phoneNumber: string (required, E.164 ^[+][1-9][0-9]{7,14}$, immutable)
-//   - dormBlock: string (required, 1..100 chars, non-blank, immutable)
 //   - roomNumber: string (required, 1..100 chars, non-blank, immutable)
 //   - isActive: bool (required; true on create; admin-mutable only)
 //   - banUntil: timestamp | null (required; null on create; updated on 4th report or revoked by admin)
@@ -48,9 +50,9 @@ rules_version = '2';
 //   - createdAt: timestamp (required, == request.time on create, immutable)
 //   - updatedAt: timestamp (required, == request.time on create/update)
 //
-// Subcollection: match_slots/{matchId}/participants
+// Subcollection: match_slots/{matchId}/roster
 // Document ID: {uid} (Firebase Auth UID)
-// Also queried via collectionGroup('participants') where userId == request.auth.uid
+// Also queried via collectionGroup('roster') where userId == request.auth.uid
 // Fields (exact keys required):
 //   - userId: string (required, == uid, immutable)
 //   - matchId: string (required, == matchId, immutable)
@@ -58,9 +60,6 @@ rules_version = '2';
 //   - playerType: string (required, 'REGULAR' | 'SUBSTITUTE')
 //   - status: string (required, 'BOOKED' | 'CANCELLED')
 //   - fullName: string (required, matches users/{me}, immutable except re-book)
-//   - phoneNumber: string (required, matches users/{me}, immutable except re-book)
-//   - dormBlock: string (required, matches users/{me}, immutable except re-book)
-//   - roomNumber: string (required, matches users/{me}, immutable except re-book)
 //   - bookedAt: timestamp (required, == request.time on book/re-book)
 //   - cancelledAt: timestamp | null (required; == request.time on cancel, null on book)
 //   - promotedAt: timestamp | null (required; == request.time on FIFO promotion, null on book)
@@ -74,12 +73,11 @@ rules_version = '2';
 //   - banApplied: bool (required; false for <4 reports, true at 4th report with atomic ban)
 //   - updatedAt: timestamp (required, == request.time)
 //
-// Subcollection: match_slots/{matchId}/messages
+// Subcollection: match_slots/{matchId}/chatMessages
 // Document ID: {mid} (auto-generated)
 // Fields (exact keys required):
 //   - uid: string (required, == me(), immutable)
 //   - name: string (required, == users/{me}.fullName, immutable)
-//   - room: string (required, == users/{me}.dormBlock + '-' + users/{me}.roomNumber, immutable)
 //   - text: string (required, 1..500 chars, non-blank, immutable)
 //   - createdAt: timestamp (required, == request.time, immutable)
 //   - expiresAt: timestamp (required, == match.endTime, immutable)
@@ -93,8 +91,9 @@ service cloud.firestore {
     // Helper Functions
     // ===============================================================
 
-    function isAuthenticated() {
-      return request.auth != null;
+    function hasAppSession() {
+      return request.auth != null
+        && (request.auth.token.get('pinSession', false) == true || isAdmin());
     }
 
     function me() {
@@ -102,7 +101,7 @@ service cloud.firestore {
     }
 
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return hasAppSession() && request.auth.uid == userId;
     }
 
     function uidUnchanged() {
@@ -110,9 +109,10 @@ service cloud.firestore {
         || request.resource.data.uid == request.auth.uid;
     }
 
-    function uidNotModified() {
-      return !('uid' in request.resource.data)
-        || request.resource.data.uid == resource.data.uid;
+    // Legacy installations have no field metadata until the first admin edit.
+    function isPitchOpen() {
+      let pitch = /databases/$(database)/documents/fields/main;
+      return !exists(pitch) || get(pitch).data.active == true;
     }
 
     function adminPath(uid) {
@@ -127,8 +127,8 @@ service cloud.firestore {
       return /databases/$(database)/documents/match_slots/$(matchId);
     }
 
-    function participantPath(matchId, uid) {
-      return /databases/$(database)/documents/match_slots/$(matchId)/participants/$(uid);
+    function rosterPath(matchId, uid) {
+      return /databases/$(database)/documents/match_slots/$(matchId)/roster/$(uid);
     }
 
     function reportPath(matchId, targetUid) {
@@ -158,13 +158,13 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isAuthenticated()
+      return request.auth != null
         && exists(adminPath(me()))
         && get(adminPath(me())).data.get('enabled', false) == true;
     }
 
     function isActiveUser() {
-      return isAuthenticated()
+      return hasAppSession()
         && exists(userPath(me()))
         && get(userPath(me())).data.get('isActive', false) == true;
     }
@@ -176,7 +176,7 @@ service cloud.firestore {
     }
 
     function isEligible() {
-      return isAuthenticated()
+      return hasAppSession()
         && exists(userPath(me()))
         && isEligibleProfile(get(userPath(me())).data);
     }
@@ -191,12 +191,11 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasExactKeys(data, [
-          'fullName', 'phoneNumber', 'dormBlock', 'roomNumber',
+          'fullName', 'phoneNumber', 'roomNumber',
           'isActive', 'banUntil', 'banMatch', 'noShowCount', 'createdAt'
         ])
         && isNonBlankString(data.fullName, 100)
         && isValidPhoneNumber(data.phoneNumber)
-        && isNonBlankString(data.dormBlock, 100)
         && isNonBlankString(data.roomNumber, 100)
         && data.isActive is bool
         && (data.banUntil == null || data.banUntil is timestamp)
@@ -305,27 +304,28 @@ service cloud.firestore {
         && data.substitutePlayerIds == []
         && data.createdAt == request.time
         && data.updatedAt == request.time
-        && existsAfter(participantPath(matchId, me()))
-        && getAfter(participantPath(matchId, me())).data.status == 'BOOKED'
-        && getAfter(participantPath(matchId, me())).data.playerType == 'REGULAR';
+        && existsAfter(rosterPath(matchId, me()))
+        && getAfter(rosterPath(matchId, me())).data.status == 'BOOKED'
+        && getAfter(rosterPath(matchId, me())).data.playerType == 'REGULAR';
     }
 
     function isValidSlotBookingUpdate(matchId, old, next) {
       return isEligible()
         && request.time < old.startTime
         && !isMember(old, me())
-        && existsAfter(participantPath(matchId, me()))
-        && getAfter(participantPath(matchId, me())).data.status == 'BOOKED'
+        && isPitchOpen()
+        && existsAfter(rosterPath(matchId, me()))
+        && getAfter(rosterPath(matchId, me())).data.status == 'BOOKED'
         && (
           (old.regularPlayerIds.size() < 14
             && next.regularPlayerIds == old.regularPlayerIds.concat([me()])
             && next.substitutePlayerIds == old.substitutePlayerIds
-            && getAfter(participantPath(matchId, me())).data.playerType == 'REGULAR')
+            && getAfter(rosterPath(matchId, me())).data.playerType == 'REGULAR')
           || (old.regularPlayerIds.size() == 14
             && old.substitutePlayerIds.size() < 2
             && next.regularPlayerIds == old.regularPlayerIds
             && next.substitutePlayerIds == old.substitutePlayerIds.concat([me()])
-            && getAfter(participantPath(matchId, me())).data.playerType == 'SUBSTITUTE')
+            && getAfter(rosterPath(matchId, me())).data.playerType == 'SUBSTITUTE')
         );
     }
 
@@ -333,15 +333,15 @@ service cloud.firestore {
       let promoted = old.substitutePlayerIds[0];
       return next.regularPlayerIds == old.regularPlayerIds.removeAll([me()]).concat([promoted])
         && next.substitutePlayerIds == old.substitutePlayerIds.removeAll([promoted])
-        && existsAfter(participantPath(matchId, promoted))
-        && getAfter(participantPath(matchId, promoted)).data.playerType == 'REGULAR'
-        && getAfter(participantPath(matchId, promoted)).data.status == 'BOOKED';
+        && existsAfter(rosterPath(matchId, promoted))
+        && getAfter(rosterPath(matchId, promoted)).data.playerType == 'REGULAR'
+        && getAfter(rosterPath(matchId, promoted)).data.status == 'BOOKED';
     }
 
     function isValidSlotCancellationUpdate(matchId, old, next) {
       return request.time < old.startTime - duration.value(10, 'm')
-        && existsAfter(participantPath(matchId, me()))
-        && getAfter(participantPath(matchId, me())).data.status == 'CANCELLED'
+        && existsAfter(rosterPath(matchId, me()))
+        && getAfter(rosterPath(matchId, me())).data.status == 'CANCELLED'
         && (
           (me() in old.substitutePlayerIds
             && next.regularPlayerIds == old.regularPlayerIds
@@ -359,7 +359,7 @@ service cloud.firestore {
     function isValidParticipant(matchId, uid, data) {
       return hasExactKeys(data, [
           'userId', 'matchId', 'matchStartTime', 'playerType', 'status',
-          'fullName', 'phoneNumber', 'dormBlock', 'roomNumber',
+          'fullName',
           'bookedAt', 'cancelledAt', 'promotedAt'
         ])
         && data.userId == uid
@@ -368,9 +368,6 @@ service cloud.firestore {
         && data.playerType in ['REGULAR', 'SUBSTITUTE']
         && data.status in ['BOOKED', 'CANCELLED']
         && isNonBlankString(data.fullName, 100)
-        && isValidPhoneNumber(data.phoneNumber)
-        && isNonBlankString(data.dormBlock, 100)
-        && isNonBlankString(data.roomNumber, 100)
         && data.bookedAt is timestamp
         && (data.cancelledAt == null || data.cancelledAt is timestamp)
         && (data.promotedAt == null || data.promotedAt is timestamp);
@@ -378,10 +375,7 @@ service cloud.firestore {
 
     function matchesCallerProfile(data) {
       let u = get(userPath(me())).data;
-      return data.fullName == u.fullName
-        && data.phoneNumber == u.phoneNumber
-        && data.dormBlock == u.dormBlock
-        && data.roomNumber == u.roomNumber;
+      return data.fullName == u.fullName;
     }
 
     function matchesAfterMatchSlot(matchId, data) {
@@ -461,11 +455,10 @@ service cloud.firestore {
     function isValidMessage(matchId, data) {
       let u = get(userPath(me())).data;
       let m = get(matchPath(matchId)).data;
-      return hasExactKeys(data, ['uid', 'name', 'room', 'text', 'createdAt', 'expiresAt'])
+      return hasExactKeys(data, ['uid', 'name', 'text', 'createdAt', 'expiresAt'])
         && uidUnchanged()
         && data.uid == me()
         && data.name is string && data.name == u.fullName
-        && data.room is string && data.room == u.dormBlock + '-' + u.roomNumber
         && isNonBlankMultilineString(data.text, 500)
         && data.createdAt == request.time
         && data.expiresAt is timestamp && data.expiresAt == m.endTime;
@@ -475,10 +468,10 @@ service cloud.firestore {
     // Collection Group Rules
     // ===============================================================
 
-    // Supports MatchRepository.watchMyActiveBookings collectionGroup('participants')
+    // Supports MatchRepository.watchMyActiveBookings collectionGroup('roster')
     // where userId == request.auth.uid.
-    match /{path=**}/participants/{uid} {
-      allow read: if isAuthenticated() && resource.data.userId == me();
+    match /{path=**}/roster/{uid} {
+      allow read: if hasAppSession() && resource.data.userId == me();
     }
 
     // ===============================================================
@@ -494,17 +487,32 @@ service cloud.firestore {
 
     // 2. User profiles (PII-protected)
     match /users/{uid} {
-      allow get: if isAuthenticated() && (me() == uid || isAdmin());
+      allow get: if isOwner(uid) || isAdmin();
       allow list: if isAdmin();
-      allow create: if isOwner(uid)
-        && isValidUser(request.resource.data)
-        && request.resource.data.isActive == true
-        && request.resource.data.banUntil == null
-        && request.resource.data.banMatch == null
-        && request.resource.data.noShowCount == 0
-        && request.resource.data.createdAt == request.time;
+      allow create: if false;
       allow update: if isValidUser(request.resource.data)
         && (isValidAdminUserUpdate() || isValidNoShowBanUpdate(uid));
+      allow delete: if false;
+    }
+
+    // Only trusted backend code creates inbox entries. Acknowledgement is final.
+    match /users/{uid}/notifications/{id} {
+      allow read: if isOwner(uid);
+      allow update: if isOwner(uid)
+        && resource.data.readAt == null
+        && request.resource.data.readAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']);
+      allow create, delete: if false;
+    }
+
+    // Retire field metadata with active=false to preserve booking references.
+    match /fields/{fieldId} {
+      allow read: if isActiveUser() || isAdmin();
+      allow create, update: if fieldId == 'main' && isAdmin()
+        && hasExactKeys(request.resource.data, ['name', 'active', 'updatedAt'])
+        && isNonBlankString(request.resource.data.name, 100)
+        && request.resource.data.active is bool
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 
@@ -520,6 +528,7 @@ service cloud.firestore {
       allow read: if isActiveUser() || isAdmin();
       allow create: if isActiveUser()
         && isEligible()
+        && isPitchOpen()
         && isValidSlotCreation(matchId, request.resource.data);
       allow update: if isActiveUser()
         && isValidMatchSlot(matchId, request.resource.data)
@@ -533,7 +542,7 @@ service cloud.firestore {
       allow delete: if false;
 
       // 5. Match participants (active roster & booking/cancel/promotion audit)
-      match /participants/{uid} {
+      match /roster/{uid} {
         allow read: if isAdmin()
           || (isActiveUser()
               && (uid == me()
@@ -608,7 +617,7 @@ service cloud.firestore {
       }
 
       // 7. Match chat messages (active participants before endTime; admin purge after endTime)
-      match /messages/{mid} {
+      match /chatMessages/{mid} {
         allow read: if isAdmin()
           || (isActiveUser()
               && exists(matchPath(matchId))

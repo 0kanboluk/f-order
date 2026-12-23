@@ -43,7 +43,7 @@ if not errorlevel 1 (
 
 echo.
 echo [2/3] Firebase Emulator baslatiliyor...
-start "F-order Firebase Emulator" /min cmd /k "cd /d ""%CD%"" && npx -y firebase-tools@14 emulators:start --project forder-d7876 --only auth,firestore"
+start "F-order Firebase Emulator" /min cmd /k "cd /d ""%CD%"" && npx -y firebase-tools@14 emulators:start --project demo-forder-spark --only auth,firestore"
 echo Emulator hazir olana kadar bekleniyor...
 set /a TRIES=0
 

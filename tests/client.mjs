@@ -33,7 +33,6 @@ export async function environment() {
 export const contact = {
   fullName: 'Test student',
   phoneNumber: '+905551234567',
-  dormBlock: 'A',
   roomNumber: '304',
 };
 
@@ -49,11 +48,11 @@ export const makeProfile = () => ({
 export const user = (db, id) => doc(db, 'users', id);
 export const match = (db, id) => doc(db, 'match_slots', id);
 export const participant = (db, id, uid) =>
-  doc(db, 'match_slots', id, 'participants', uid);
+  doc(db, 'match_slots', id, 'roster', uid);
 export const report = (db, id, target) =>
   doc(db, 'match_slots', id, 'reports', target);
 export const message = (db, id, msg) =>
-  doc(db, 'match_slots', id, 'messages', msg);
+  doc(db, 'match_slots', id, 'chatMessages', msg);
 
 export const slotId = (startMillis) => `slot_${startMillis}`;
 
@@ -89,7 +88,7 @@ export function participantBooked(uid, matchId, startTime, playerType) {
     matchStartTime: startTime,
     playerType,
     status: 'BOOKED',
-    ...contact,
+    fullName: contact.fullName,
     bookedAt: serverTimestamp(),
     cancelledAt: null,
     promotedAt: null,
@@ -270,7 +269,6 @@ export async function submitReport(db, id, uid, target) {
 export const chat = (uid, end, text = 'hello') => ({
   uid,
   name: contact.fullName,
-  room: `${contact.dormBlock}-${contact.roomNumber}`,
   text,
   createdAt: serverTimestamp(),
   expiresAt: end,

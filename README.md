@@ -6,10 +6,10 @@ Yurtlardaki halı saha organizasyonlarının geleneksel WhatsApp grupları üzer
 
 ## Takım Üyeleri ve Alanları
 * **Okan Bölük (Takım Kaptanı):** Core Booking Engine (Takvim, State Yönetimi ve Rezervasyon)
-* **Yahya:** Real-Time Communications (Supabase Broadcast ile Geçici Sohbet Odaları)
+* **Yahya:** Real-Time Communications (Cloud Firestore ile Geçici Sohbet Odaları)
 * **Kateryna:** Identity, Trust & Ban System (Kayıt, P2P Şikayet Doğrulaması ve Yaptırım)
 
 ## Teknoloji Yığını
 * **Frontend / İstemci:** Flutter (iOS & Android)
-* **Backend (BaaS) & Veritabanı:** Supabase (PostgreSQL, Auth)
-* **Gerçek Zamanlı Veri:** Supabase Realtime (WebSocket)
+* **Backend (BaaS) & Veritabanı:** Firebase Authentication ve Cloud Firestore
+* **Gerçek Zamanlı Veri:** Cloud Firestore snapshot listeners

@@ -51,11 +51,11 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyAV6gyAlCF1KyCu_knr7acq2z497DvdTvg',
-    appId: '1:717796763395:android:3d768a85f89499967c2b36',
-    messagingSenderId: '717796763395',
-    projectId: 'forder-d7876',
-    storageBucket: 'forder-d7876.firebasestorage.app',
+    apiKey: 'AIzaSyB0d776aPTw_vZqvw2d46W1hBQaUTVYUBs',
+    appId: '1:193197898233:android:45c1292bfd918c2b7a2528',
+    messagingSenderId: '193197898233',
+    projectId: 'forder-01414',
+    storageBucket: 'forder-01414.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(

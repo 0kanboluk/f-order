@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.notifyPromotedSubstitute = void 0;
+exports.loginPin = exports.registerPin = exports.notifyPromotedSubstitute = void 0;
 const app_1 = require("firebase-admin/app");
 const firestore_1 = require("firebase-admin/firestore");
 const messaging_1 = require("firebase-admin/messaging");
@@ -57,17 +57,35 @@ function formatPitchKickoff(startTime) {
  * promoted to REGULAR inside the booking transaction, notify the promoted
  * player via Firebase Cloud Messaging.
  */
-exports.notifyPromotedSubstitute = (0, firestore_2.onDocumentUpdated)("match_slots/{matchId}/participants/{userId}", async (event) => {
+exports.notifyPromotedSubstitute = (0, firestore_2.onDocumentUpdated)("match_slots/{matchId}/roster/{userId}", async (event) => {
     const before = event.data?.before.data();
     const after = event.data?.after.data();
     if (!before || !after)
         return;
-    const wasPromoted = before.playerType === "SUBSTITUTE" &&
+    const wasPromoted = before.status === "BOOKED" &&
+        before.playerType === "SUBSTITUTE" &&
         after.playerType === "REGULAR" &&
         after.status === "BOOKED";
     if (!wasPromoted)
         return;
     const { matchId, userId } = event.params;
+    // One inbox entry per event, even when Firestore retries delivery.
+    const inbox = db.collection("users").doc(userId)
+        .collection("notifications").doc(event.id);
+    await db.runTransaction(async (tx) => {
+        if ((await tx.get(inbox)).exists)
+            return;
+        tx.create(inbox, {
+            type: "SUBSTITUTE_PROMOTED",
+            matchId,
+            matchStartTime: after.matchStartTime,
+            createdAt: firestore_1.FieldValue.serverTimestamp(),
+            readAt: null,
+        });
+    });
+    // FCM has no local emulator. Never send real push during emulator tests.
+    if (process.env.FUNCTIONS_EMULATOR || process.env.FIRESTORE_EMULATOR_HOST)
+        return;
     const tokenDoc = await db.collection("fcm_tokens").doc(userId).get();
     const tokens = tokenDoc.data()?.tokens ?? [];
     if (tokens.length === 0) {
@@ -115,4 +133,7 @@ exports.notifyPromotedSubstitute = (0, firestore_2.onDocumentUpdated)("match_slo
         failed: response.failureCount,
     });
 });
+var pin_1 = require("./pin");
+Object.defineProperty(exports, "registerPin", { enumerable: true, get: function () { return pin_1.registerPin; } });
+Object.defineProperty(exports, "loginPin", { enumerable: true, get: function () { return pin_1.loginPin; } });
 //# sourceMappingURL=index.js.map

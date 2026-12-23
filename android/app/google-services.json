@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "193197898233",
+    "project_id": "forder-01414",
+    "storage_bucket": "forder-01414.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:193197898233:android:45c1292bfd918c2b7a2528",
+        "android_client_info": {
+          "package_name": "com.forder.forder"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB0d776aPTw_vZqvw2d46W1hBQaUTVYUBs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

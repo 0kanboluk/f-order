@@ -134,3 +134,13 @@ class BookingService {
 }
 
 final bookingServiceProvider = Provider<BookingService>(BookingService.new);
+
+/// Older installations have no metadata document and retain normal booking.
+final pitchProvider = StreamProvider.autoDispose((ref) {
+  return ref.watch(firestoreProvider).doc('fields/main').snapshots().map(
+        (doc) => (
+          name: doc.data()?['name'] as String? ?? 'F-order',
+          open: doc.data()?['active'] as bool? ?? true,
+        ),
+      );
+});
