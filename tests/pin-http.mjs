@@ -9,7 +9,7 @@ assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:18080');
 const app = initializeApp({projectId,apiKey:'demo-key'});
 const auth=getAuth(app);
 connectAuthEmulator(auth,'http://127.0.0.1:19099');
-const fns=getFunctions(app);
+const fns=getFunctions(app,'europe-west3');
 connectFunctionsEmulator(fns,'127.0.0.1',15001);
 const register=httpsCallable(fns,'registerPin');
 const login=httpsCallable(fns,'loginPin');

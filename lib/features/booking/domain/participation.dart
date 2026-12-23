@@ -2,10 +2,7 @@ import 'booking_enums.dart';
 
 /// A player's registration for one match (class diagram: `Participation`).
 ///
-/// Stored at `match_slots/{matchId}/participants/{uid}`. Contact details are
-/// denormalised from the user profile at booking time so that the match roster
-/// (with phone numbers for pre-match coordination) loads in a single query.
-/// Security Rules restrict reading this sub-collection to players of the match.
+/// Stored at match_slots/{matchId}/roster/{uid}.
 class Participation {
   const Participation({
     required this.userId,
@@ -14,9 +11,6 @@ class Participation {
     required this.playerType,
     required this.status,
     required this.fullName,
-    required this.phoneNumber,
-    required this.dormBlock,
-    required this.roomNumber,
     this.bookedAt,
     this.cancelledAt,
     this.promotedAt,
@@ -33,9 +27,6 @@ class Participation {
   final PlayerType playerType;
   final ParticipationStatus status;
   final String fullName;
-  final String phoneNumber;
-  final String dormBlock;
-  final String roomNumber;
   final DateTime? bookedAt;
   final DateTime? cancelledAt;
   final DateTime? promotedAt;

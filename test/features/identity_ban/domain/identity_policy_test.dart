@@ -160,10 +160,6 @@ void main() {
         ProfileValidator.normalizePhoneNumber('0555 123 45 67'),
         '+905551234567',
       );
-      expect(
-        ProfileValidator.phoneToAuthEmail('0555 123 45 67'),
-        '905551234567@phone.forder.app',
-      );
     });
 
     test('Rejects invalid phone numbers', () {
@@ -186,8 +182,11 @@ void main() {
       expect(ProfileValidator.validateEmail('invalid-email'), isNotNull);
     });
 
-    test('Enforces minimum password length', () {
-      expect(ProfileValidator.validatePassword('123456'), isNull);
+    test('Accepts exactly six ASCII digits and preserves leading zeroes', () {
+      expect(ProfileValidator.validatePassword('001234'), isNull);
+      for (final invalid in ['1234567', '12345a', '１２３４５６', '12345 ']) {
+        expect(ProfileValidator.validatePassword(invalid), isNotNull);
+      }
 
       expect(ProfileValidator.validatePassword('12345'), isNotNull);
     });

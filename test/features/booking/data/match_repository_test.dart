@@ -23,7 +23,6 @@ void main() {
     await db.collection(FsPaths.users).doc(uid).set({
       'fullName': 'Player $uid',
       'phoneNumber': '+90555000$uid',
-      'dormBlock': 'A',
       'roomNumber': '101',
       'isActive': isActive,
       if (banUntil != null) 'banUntil': Timestamp.fromDate(banUntil),
@@ -50,10 +49,14 @@ void main() {
     final partSnap = await db
         .collection(FsPaths.matchSlots)
         .doc(matchId)
-        .collection(FsPaths.participants)
+        .collection(FsPaths.roster)
         .doc('u1')
         .get();
     expect(partSnap.exists, isTrue);
+    expect(partSnap.reference.parent.id, 'roster');
+    for (final key in ['phoneNumber', 'roomNumber', 'dormBlock']) {
+      expect(partSnap.data()!.containsKey(key), isFalse);
+    }
     expect(partSnap.data()?[ParticipantFields.playerType], 'REGULAR');
     expect(partSnap.data()?[ParticipantFields.status], 'BOOKED');
   });
@@ -99,7 +102,7 @@ void main() {
     final p2Doc = await db
         .collection(FsPaths.matchSlots)
         .doc(matchId)
-        .collection(FsPaths.participants)
+        .collection(FsPaths.roster)
         .doc('p2')
         .get();
     expect(p2Doc.data()?[ParticipantFields.status], 'CANCELLED');
@@ -107,7 +110,7 @@ void main() {
     final p15Doc = await db
         .collection(FsPaths.matchSlots)
         .doc(matchId)
-        .collection(FsPaths.participants)
+        .collection(FsPaths.roster)
         .doc('p15')
         .get();
     expect(p15Doc.data()?[ParticipantFields.playerType], 'REGULAR');

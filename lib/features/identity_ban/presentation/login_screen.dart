@@ -15,7 +15,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _phone = TextEditingController();
+  final _name = TextEditingController();
   final _password = TextEditingController();
 
   bool _busy = false;
@@ -25,7 +25,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// Releases resources associated with the input fields
   @override
   void dispose() {
-    _phone.dispose();
+    _name.dispose();
     _password.dispose();
     super.dispose();
   }
@@ -42,12 +42,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await ref
           .read(authServiceProvider)
-          .login(phoneNumber: _phone.text, password: _password.text);
+          .login(fullName: _name.text, password: _password.text);
     } catch (_) {
       if (mounted) {
         setState(
           () => _error =
-              'Login failed. Check your phone number, password, or account status.',
+              'Login failed. Check your full name, PIN, or account status.',
         );
       }
     } finally {
@@ -55,12 +55,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  /// Shows dorm admin help for forgotten passwords
+  /// Shows dorm admin help for forgotten PINs
   Future<void> _showPasswordHelp() async {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Forgot password?'),
+        title: const Text('Forgot PIN?'),
         content: const Text(
           'Contact dorm management or the pitch administrator to reset your account access.',
         ),
@@ -97,7 +97,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Sign in with your phone number and password',
+                    'Sign in with your full name and PIN',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -105,21 +105,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 28),
                   TextFormField(
-                    controller: _phone,
-                    keyboardType: TextInputType.phone,
+                    controller: _name,
+                    keyboardType: TextInputType.name,
                     decoration: const InputDecoration(
-                      labelText: 'Phone number',
-                      hintText: '0555 123 45 67',
-                      prefixIcon: Icon(Icons.phone_outlined),
+                      labelText: 'Full name',
+                      prefixIcon: Icon(Icons.person_outline),
                     ),
-                    validator: ProfileValidator.validatePhoneNumber,
+                    validator: ProfileValidator.validateFullName,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _password,
+                    keyboardType: TextInputType.number,
                     obscureText: _hidePassword,
                     decoration: InputDecoration(
-                      labelText: 'Password',
+                      labelText: '6-digit PIN',
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -145,7 +145,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   TextButton(
                     onPressed: _busy ? null : _showPasswordHelp,
-                    child: const Text('Forgot password?'),
+                    child: const Text('Forgot PIN?'),
                   ),
                   OutlinedButton(
                     onPressed: _busy

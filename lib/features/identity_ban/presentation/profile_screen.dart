@@ -48,7 +48,7 @@ class ProfileScreen extends ConsumerWidget {
               ListTile(
                 leading: const Icon(Icons.home),
                 title: const Text('Dormitory'),
-                subtitle: Text('${user.dormBlock}-${user.roomNumber}'),
+                subtitle: Text(user.roomNumber),
               ),
               ListTile(
                 leading: const Icon(Icons.verified_user),

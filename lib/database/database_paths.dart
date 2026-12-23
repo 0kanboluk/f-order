@@ -10,7 +10,7 @@ class DatabasePaths {
   DocumentReference<Map<String, dynamic>> match(String id) =>
       matchSlots.doc(id);
   CollectionReference<Map<String, dynamic>> messages(String id) =>
-      match(id).collection('messages');
+      match(id).collection('chatMessages');
   DocumentReference<Map<String, dynamic>> admin(String uid) =>
       db.collection('admins').doc(uid);
 }

@@ -26,7 +26,7 @@ function formatPitchKickoff(startTime: Timestamp | undefined): string {
  * player via Firebase Cloud Messaging.
  */
 export const notifyPromotedSubstitute = onDocumentUpdated(
-  "match_slots/{matchId}/roster/{userId}",
+  {document: "match_slots/{matchId}/roster/{userId}", region: "europe-west3"},
   async (event) => {
     const before = event.data?.before.data();
     const after = event.data?.after.data();

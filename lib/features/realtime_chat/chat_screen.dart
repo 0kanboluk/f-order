@@ -221,7 +221,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          '${m.name} · ${m.room}',
+                                          m.name,
                                           style: Theme.of(
                                             context,
                                           ).textTheme.labelMedium,

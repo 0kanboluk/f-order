@@ -16,7 +16,6 @@ void main() {
       uid: 'user_001',
       fullName: fullName,
       phoneNumber: '+905551234567',
-      dormBlock: 'A',
       roomNumber: '304',
       isActive: isActive,
       banUntil: banUntil,

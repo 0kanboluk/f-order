@@ -8,7 +8,7 @@ const firestore_1 = require("firebase-admin/firestore");
 const params_1 = require("firebase-functions/params");
 const https_1 = require("firebase-functions/v2/https");
 const pepper = (0, params_1.defineSecret)("PIN_PEPPER");
-const options = { secrets: [pepper], concurrency: 4, maxInstances: 10,
+const options = { region: "europe-west3", secrets: [pepper], concurrency: 4, maxInstances: 10,
     enforceAppCheck: process.env.FUNCTIONS_EMULATOR !== "true" };
 const derive = (0, node_util_1.promisify)(node_crypto_1.scrypt);
 const digest = (value) => (0, node_crypto_1.createHash)("sha256").update(value).digest("hex");

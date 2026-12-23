@@ -139,7 +139,7 @@ class _UsersTab extends ConsumerWidget {
             child: ListTile(
               title: Text(user.fullName),
               subtitle: Text(
-                '${user.dormBlock}-${user.roomNumber}\n'
+                '${user.roomNumber}\n'
                 'No-shows: ${user.noShowCount}\n'
                 'Status: ${user.isActive ? "Active" : "Inactive"}\n'
                 'Ban: ${user.isBanned(now) ? "Active" : "None"}',

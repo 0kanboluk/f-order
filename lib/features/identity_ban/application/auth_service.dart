@@ -1,3 +1,4 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../data/user_repository.dart';
@@ -17,79 +18,39 @@ class AuthService {
   /// Observes authentication state changes
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
-  /// Registers a new Firebase account and creates its user profile using phone + password
   Future<AppUser> register({
     required String password,
     required String fullName,
     required String phoneNumber,
-    required String dormBlock,
     required String roomNumber,
-  }) async {
-    // Validate registration data before accessing Firebase
-    final errors = [
-      ProfileValidator.validatePassword(password),
-      ProfileValidator.validateFullName(fullName),
-      ProfileValidator.validatePhoneNumber(phoneNumber),
-      ProfileValidator.validateDormBlock(dormBlock),
-      ProfileValidator.validateRoomNumber(roomNumber),
-    ].whereType<String>().toList();
+  }) => _authenticate('registerPin', fullName, password, {
+    'phoneNumber': ProfileValidator.normalizePhoneNumber(phoneNumber),
+    'roomNumber': roomNumber.trim(),
+  });
 
-    if (errors.isNotEmpty) {
-      throw ArgumentError(errors.first);
-    }
+  Future<AppUser> login({required String fullName, required String password}) =>
+      _authenticate('loginPin', fullName, password, const {});
 
-    final normalizedPhone = ProfileValidator.normalizePhoneNumber(phoneNumber);
-    final authEmail = ProfileValidator.phoneToAuthEmail(normalizedPhone);
-
-    // Create an authentication account using Firebase
-    final credential = await _auth.createUserWithEmailAndPassword(
-      email: authEmail,
-      password: password,
-    );
-
+  Future<AppUser> _authenticate(
+    String endpoint,
+    String name,
+    String pin,
+    Map<String, String> extra,
+  ) async {
+    final error =
+        ProfileValidator.validateFullName(name) ??
+        ProfileValidator.validatePassword(pin);
+    if (error != null) throw ArgumentError(error);
+    final functions = FirebaseFunctions.instanceFor(region: 'europe-west3');
+    final result = await functions.httpsCallable(endpoint).call({
+      'fullName': name.trim(),
+      'password': pin,
+      ...extra,
+    });
+    final token = result.data['token'] as String;
+    final credential = await _auth.signInWithCustomToken(token);
     final firebaseUser = credential.user;
-
-    if (firebaseUser == null) {
-      throw StateError('Account creation failed');
-    }
-
-    // Create the corresponding application domain entity
-    final user = AppUser(
-      uid: firebaseUser.uid,
-      fullName: fullName.trim(),
-      phoneNumber: normalizedPhone,
-      dormBlock: dormBlock.trim().toUpperCase(),
-      roomNumber: roomNumber.trim(),
-    );
-
-    // Store profile information separately from credentials
-    await _userRepository.createUser(user);
-
-    return user;
-  }
-
-  /// Authenticates an existing user with phone number and password
-  Future<AppUser> login({
-    required String phoneNumber,
-    required String password,
-  }) async {
-    final phoneError = ProfileValidator.validatePhoneNumber(phoneNumber);
-    if (phoneError != null) {
-      throw ArgumentError(phoneError);
-    }
-
-    final authEmail = ProfileValidator.phoneToAuthEmail(phoneNumber);
-
-    final credential = await _auth.signInWithEmailAndPassword(
-      email: authEmail,
-      password: password,
-    );
-
-    final firebaseUser = credential.user;
-
-    if (firebaseUser == null) {
-      throw StateError('Authentication failed');
-    }
+    if (firebaseUser == null) throw StateError('Authentication failed');
 
     // Retrieve the application profile after authentication
     try {

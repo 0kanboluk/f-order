@@ -39,7 +39,7 @@ class MatchRepository {
 
   DocumentReference<Map<String, dynamic>> _participantRef(
           String matchId, String uid) =>
-      _slotRef(matchId).collection(FsPaths.participants).doc(uid);
+      _slotRef(matchId).collection(FsPaths.roster).doc(uid);
 
   DocumentReference<Map<String, dynamic>> _userRef(String uid) =>
       _db.collection(FsPaths.users).doc(uid);
@@ -82,7 +82,7 @@ class MatchRepository {
   /// Active roster (regulars first, then substitutes in queue order).
   /// Only readable by players registered for the match (Security Rules).
   Stream<List<Participation>> watchRoster(String matchId) => _slotRef(matchId)
-          .collection(FsPaths.participants)
+          .collection(FsPaths.roster)
           .where(ParticipantFields.status,
               isEqualTo: ParticipationStatus.booked.wireName)
           .snapshots()
@@ -105,7 +105,7 @@ class MatchRepository {
   Stream<List<Participation>> watchMyActiveBookings(String uid) {
     final from = _clock().toUtc().subtract(const Duration(hours: 1));
     return _db
-        .collectionGroup(FsPaths.participants)
+        .collectionGroup(FsPaths.roster)
         .where(ParticipantFields.userId, isEqualTo: uid)
         .where(ParticipantFields.status,
             isEqualTo: ParticipationStatus.booked.wireName)

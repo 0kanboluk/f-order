@@ -51,7 +51,7 @@ class BookingRestrictionBanner extends ConsumerWidget {
 
     final String? text;
     if (profile == null || !profile.isComplete) {
-      text = 'Complete your registration (name, phone, block, room) to book.';
+      text = 'Complete your registration (name, phone, room) to book.';
     } else if (!profile.isActive) {
       text = 'Your account is inactive. Contact dorm management.';
     } else if (profile.isBanned(now)) {

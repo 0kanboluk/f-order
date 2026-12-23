@@ -4,6 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forder/features/realtime_chat/chat_service.dart';
 
 void main() {
+  test('Chat reads chatMessages without private profile fields', () async {
+    final db = FakeFirebaseFirestore();
+    final service = ChatService(firestore: db);
+    final now = Timestamp.now();
+    await db.collection('match_slots/m/chatMessages').add({
+      'uid': 'u1',
+      'name': 'Test Player',
+      'text': 'Hello',
+      'createdAt': now,
+      'expiresAt': now,
+    });
+    expect((await service.watchMessages('m').first).single.text, 'Hello');
+  });
+
   test('ChatService.allowed checks unified users and match_slots schema', () {
     final end = DateTime.utc(2026, 12, 20, 19, 0);
     final beforeEnd = end.subtract(const Duration(minutes: 15));

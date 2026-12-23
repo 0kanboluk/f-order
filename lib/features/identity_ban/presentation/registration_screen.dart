@@ -1,3 +1,4 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,7 +18,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
 
   final _name = TextEditingController();
   final _phone = TextEditingController();
-  final _block = TextEditingController();
   final _room = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
@@ -28,14 +28,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   /// Releases all registration form controllers
   @override
   void dispose() {
-    for (final controller in [
-      _name,
-      _phone,
-      _block,
-      _room,
-      _password,
-      _confirmation,
-    ]) {
+    for (final controller in [_name, _phone, _room, _password, _confirmation]) {
       controller.dispose();
     }
 
@@ -58,18 +51,20 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             password: _password.text,
             fullName: _name.text,
             phoneNumber: _phone.text,
-            dormBlock: _block.text,
             roomNumber: _room.text,
           );
 
       if (mounted) {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(
           () => _error =
-              'Registration could not be completed. This phone number may already be registered.',
+              error is FirebaseFunctionsException &&
+                  error.code == 'already-exists'
+              ? 'This full name is already registered. Contact the administrator.'
+              : 'Registration could not be completed. Please try again.',
         );
       }
     } finally {
@@ -126,12 +121,6 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     keyboardType: TextInputType.phone,
                   ),
                   _field(
-                    controller: _block,
-                    label: 'Dormitory block',
-                    hintText: 'e.g. C',
-                    validator: ProfileValidator.validateDormBlock,
-                  ),
-                  _field(
                     controller: _room,
                     label: 'Room number',
                     hintText: 'e.g. 813',
@@ -139,13 +128,15 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   ),
                   _field(
                     controller: _password,
-                    label: 'Password',
+                    label: '6-digit PIN',
+                    keyboardType: TextInputType.number,
                     validator: ProfileValidator.validatePassword,
                     obscureText: true,
                   ),
                   _field(
                     controller: _confirmation,
-                    label: 'Confirm password',
+                    label: 'Confirm PIN',
+                    keyboardType: TextInputType.number,
                     validator: (value) =>
                         ProfileValidator.validatePasswordConfirmation(
                           value,

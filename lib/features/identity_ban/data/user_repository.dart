@@ -36,33 +36,6 @@ class UserRepository {
     );
   }
 
-  /// Creates an initial profile for a newly authenticated user
-  ///
-  /// Existing profiles must not be overwritten during registration
-  Future<void> createUser(AppUser user) async {
-    final reference = _users.doc(user.uid);
-
-    await _db.runTransaction((transaction) async {
-      final existing = await transaction.get(reference);
-
-      if (existing.exists) {
-        throw StateError('User profile already exists');
-      }
-
-      transaction.set(reference, {
-        'fullName': user.fullName,
-        'phoneNumber': user.phoneNumber,
-        'dormBlock': user.dormBlock,
-        'roomNumber': user.roomNumber,
-        'isActive': true,
-        'banUntil': null,
-        'banMatch': null,
-        'noShowCount': 0,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    });
-  }
-
   /// Retrieves a user profile by Firebase Authentication UID
   Future<AppUser?> getUser(String uid) async {
     final document = await _users.doc(uid).get();

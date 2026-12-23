@@ -6,7 +6,7 @@ import {defineSecret} from "firebase-functions/params";
 import {HttpsError, onCall} from "firebase-functions/v2/https";
 
 const pepper = defineSecret("PIN_PEPPER");
-const options = {secrets: [pepper], concurrency: 4, maxInstances: 10,
+const options = {region: "europe-west3", secrets: [pepper], concurrency: 4, maxInstances: 10,
   enforceAppCheck: process.env.FUNCTIONS_EMULATOR !== "true"};
 const derive = promisify(scrypt);
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");

@@ -57,7 +57,7 @@ function formatPitchKickoff(startTime) {
  * promoted to REGULAR inside the booking transaction, notify the promoted
  * player via Firebase Cloud Messaging.
  */
-exports.notifyPromotedSubstitute = (0, firestore_2.onDocumentUpdated)("match_slots/{matchId}/roster/{userId}", async (event) => {
+exports.notifyPromotedSubstitute = (0, firestore_2.onDocumentUpdated)({ document: "match_slots/{matchId}/roster/{userId}", region: "europe-west3" }, async (event) => {
     const before = event.data?.before.data();
     const after = event.data?.after.data();
     if (!before || !after)

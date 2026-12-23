@@ -35,15 +35,6 @@ class ProfileValidator {
     return compact;
   }
 
-  /// Derives the internal Firebase Auth email identifier for a validated phone number
-  static String phoneToAuthEmail(String rawPhone) {
-    final normalized = normalizePhoneNumber(rawPhone);
-    final digits = normalized.startsWith('+')
-        ? normalized.substring(1)
-        : normalized;
-    return '$digits@phone.forder.app';
-  }
-
   /// Validates a phone number (accepts +90..., 05..., or 5... mobile numbers)
   static String? validatePhoneNumber(String? value) {
     final phone = normalizePhoneNumber(value ?? '');
@@ -84,10 +75,10 @@ class ProfileValidator {
     return null;
   }
 
-  /// Validates the minimum password length
+  /// Validates the six-digit PIN
   static String? validatePassword(String? value) {
-    if (value == null || value.length < 6) {
-      return 'Password must contain at least 6 characters';
+    if (value == null || !RegExp(r'^[0-9]{6}$').hasMatch(value)) {
+      return 'Enter exactly six digits';
     }
     return null;
   }
@@ -95,7 +86,7 @@ class ProfileValidator {
   /// Checks whether the password confirmation matches
   static String? validatePasswordConfirmation(String? value, String password) {
     if (value != password) {
-      return 'Passwords do not match';
+      return 'PINs do not match';
     }
     return null;
   }

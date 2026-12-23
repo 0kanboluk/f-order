@@ -8,7 +8,7 @@ class PlayerProfile {
     required this.uid,
     required this.fullName,
     required this.phoneNumber,
-    required this.dormBlock,
+    this.dormBlock = '',
     required this.roomNumber,
     this.isActive = true,
     this.banUntil,
@@ -25,7 +25,6 @@ class PlayerProfile {
   bool get isComplete =>
       fullName.trim().isNotEmpty &&
       phoneNumber.trim().isNotEmpty &&
-      dormBlock.trim().isNotEmpty &&
       roomNumber.trim().isNotEmpty;
 
   bool isBanned(DateTime now) => banUntil != null && now.isBefore(banUntil!);
@@ -35,12 +34,12 @@ class PlayerProfile {
   Duration remainingBan(DateTime now) =>
       isBanned(now) ? banUntil!.difference(now) : Duration.zero;
 
-  /// e.g. "Okan B. (A-214)"
+  /// e.g. "Okan B."
   String get displayName {
     final parts = fullName.trim().split(RegExp(r'\s+'));
     final short = parts.length > 1
         ? '${parts.first} ${parts.last.substring(0, 1)}.'
         : parts.first;
-    return '$short ($dormBlock-$roomNumber)';
+    return short;
   }
 }

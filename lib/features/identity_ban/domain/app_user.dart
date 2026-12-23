@@ -38,7 +38,7 @@ class AppUser {
     required this.uid,
     required this.fullName,
     required this.phoneNumber,
-    required this.dormBlock,
+    this.dormBlock = '',
     required this.roomNumber,
     this.isActive = true,
     this.banUntil,
@@ -71,7 +71,6 @@ class AppUser {
     return uid.trim().isNotEmpty &&
         fullName.trim().isNotEmpty &&
         phoneNumber.trim().isNotEmpty &&
-        dormBlock.trim().isNotEmpty &&
         roomNumber.trim().isNotEmpty;
   }
 

@@ -13,7 +13,7 @@ import 'package:forder/features/realtime_chat/chat_screen.dart';
 import 'package:forder/features/realtime_chat/chat_service.dart';
 
 /// Bottom sheet with live match details. Registered players also see the full
-/// roster with phone numbers for pre-match coordination.
+/// roster.
 class SlotDetailsSheet extends ConsumerWidget {
   const SlotDetailsSheet({super.key, required this.startTime});
 
@@ -113,7 +113,7 @@ class SlotDetailsSheet extends ConsumerWidget {
                 const Text('Nobody has booked this hour yet. Be the first!')
               else if (!isMember)
                 Text(
-                  'The roster and phone numbers are visible only to players '
+                  'The roster is visible only to players '
                   'registered for this match.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -222,11 +222,7 @@ class _PlayerTile extends StatelessWidget {
         child: Text('$index', style: const TextStyle(fontSize: 12)),
       ),
       title: Text(isMe ? '${player.fullName} (you)' : player.fullName),
-      subtitle: Text('Block ${player.dormBlock} · Room ${player.roomNumber}'),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [SelectableText(player.phoneNumber), ?reportButton],
-      ),
+      trailing: reportButton,
     );
   }
 }

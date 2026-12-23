@@ -10,7 +10,7 @@ import '../domain/player_profile.dart';
 /// Schema
 /// ```
 /// users/{uid}                                   (owned by Identity module)
-///   fullName, phoneNumber, dormBlock, roomNumber, isActive, banUntil
+///   fullName, phoneNumber, roomNumber, isActive, banUntil
 ///
 /// match_slots/{matchId}                         matchId = "slot_<epochMillis>"
 ///   matchId, startTime, endTime,
@@ -18,9 +18,9 @@ import '../domain/player_profile.dart';
 ///   regularPlayerIds [uid...], substitutePlayerIds [uid...] (FIFO),
 ///   createdAt, updatedAt
 ///
-/// match_slots/{matchId}/participants/{uid}
+/// match_slots/{matchId}/roster/{uid}
 ///   userId, matchId, matchStartTime, playerType, status,
-///   fullName, phoneNumber, dormBlock, roomNumber,
+///   fullName,
 ///   bookedAt, cancelledAt, promotedAt
 /// ```
 class FsPaths {
@@ -28,7 +28,7 @@ class FsPaths {
 
   static const users = 'users';
   static const matchSlots = 'match_slots';
-  static const participants = 'participants';
+  static const roster = 'roster';
 }
 
 class SlotFields {
@@ -54,9 +54,6 @@ class ParticipantFields {
   static const playerType = 'playerType';
   static const status = 'status';
   static const fullName = 'fullName';
-  static const phoneNumber = 'phoneNumber';
-  static const dormBlock = 'dormBlock';
-  static const roomNumber = 'roomNumber';
   static const bookedAt = 'bookedAt';
   static const cancelledAt = 'cancelledAt';
   static const promotedAt = 'promotedAt';
@@ -137,9 +134,6 @@ class FirestoreMappers {
       playerType: PlayerType.fromWire(d[ParticipantFields.playerType] as String),
       status: ParticipationStatus.fromWire(d[ParticipantFields.status] as String),
       fullName: (d[ParticipantFields.fullName] as String?) ?? '',
-      phoneNumber: (d[ParticipantFields.phoneNumber] as String?) ?? '',
-      dormBlock: (d[ParticipantFields.dormBlock] as String?) ?? '',
-      roomNumber: (d[ParticipantFields.roomNumber] as String?) ?? '',
       bookedAt: _date(d[ParticipantFields.bookedAt]),
       cancelledAt: _date(d[ParticipantFields.cancelledAt]),
       promotedAt: _date(d[ParticipantFields.promotedAt]),
@@ -159,9 +153,6 @@ class FirestoreMappers {
         ParticipantFields.playerType: playerType.wireName,
         ParticipantFields.status: ParticipationStatus.booked.wireName,
         ParticipantFields.fullName: profile.fullName,
-        ParticipantFields.phoneNumber: profile.phoneNumber,
-        ParticipantFields.dormBlock: profile.dormBlock,
-        ParticipantFields.roomNumber: profile.roomNumber,
         ParticipantFields.bookedAt: FieldValue.serverTimestamp(),
         ParticipantFields.cancelledAt: null,
         ParticipantFields.promotedAt: null,

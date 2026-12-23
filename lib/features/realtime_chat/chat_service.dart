@@ -79,7 +79,6 @@ class ChatService {
     await paths.messages(matchId).add({
       'uid': sender,
       'name': profile['fullName'],
-      'room': '${profile['dormBlock']}-${profile['roomNumber']}',
       'text': text,
       'createdAt': FieldValue.serverTimestamp(),
       'expiresAt': match['endTime'],

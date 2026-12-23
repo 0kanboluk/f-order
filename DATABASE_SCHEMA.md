@@ -4,7 +4,7 @@ Hedef proje `forder-01414`. Yerel testler yalnızca `demo-forder-spark` projesin
 
 ## Kimlik doğrulama
 
-İstemci geçerli bir Firebase App Check jetonuyla `us-central1` bölgesindeki callable fonksiyonlarını çağırır. Başarılı yanıtın `data.token` değerini Firebase Auth `signInWithCustomToken` metoduna iletir. İlk oturum açılışında Firebase Auth kullanıcıyı oluşturur. E-posta sağlayıcısı gerekmez.
+İstemci geçerli bir Firebase App Check jetonuyla `europe-west3` bölgesindeki callable fonksiyonlarını çağırır. Başarılı yanıtın `data.token` değerini Firebase Auth `signInWithCustomToken` metoduna iletir. İlk oturum açılışında Firebase Auth kullanıcıyı oluşturur. E-posta sağlayıcısı gerekmez.
 
 | Fonksiyon | İstek alanları (string) |
 |---|---|
