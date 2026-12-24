@@ -1,3 +1,7 @@
+import 'package:forder/core/language.dart';
+
+import '../../../../core/stadium.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,68 +30,204 @@ class SlotCard extends ConsumerWidget {
 
     final status = slot.statusAt(now);
     final myRole = uid == null ? null : slot.roleOf(uid);
-    final canBook = (ref.watch(pitchProvider).value?.open ?? true) &&
+    final canBook =
+        (ref.watch(pitchProvider).value?.open ?? true) &&
         (profile?.canBook(now) ?? false);
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      color: myRole != null ? theme.colorScheme.primaryContainer : null,
-      child: InkWell(
-        onTap: () => SlotDetailsSheet.show(context, slot),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          BookingFormat.timeRange(slot.startTime, slot.endTime),
-                          style: theme.textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.bold),
+    final member = myRole != null;
+    final upcoming = status == MatchStatus.upcoming;
+    final label = switch (status) {
+      MatchStatus.inProgress => context.words.live,
+      MatchStatus.completed => context.words.finished,
+      MatchStatus.upcoming => switch (slot.availability) {
+        SlotAvailability.full => context.words.fullSquad,
+        SlotAvailability.substitutesOnly => context.words.regularFull,
+        SlotAvailability.open => context.words.pick(
+          '${slot.regularCapacity - slot.regularCount} regular spots left',
+          'Asil kadroda ${slot.regularCapacity - slot.regularCount} boş yer',
+        ),
+      },
+    };
+    final hint = member
+        ? (myRole == PlayerType.regular
+              ? context.words.yourSpot
+              : context.words.pick(
+                  'Your spot · Sub #${slot.substitutePosition(uid!)}',
+                  'Yedek sıran · ${slot.substitutePosition(uid)}',
+                ))
+        : upcoming && slot.isRegularFull && !slot.isFull
+        ? context.words.pick(
+            '$label · ${slot.substituteCapacity - slot.substituteCount} sub open',
+            '$label · ${slot.substituteCapacity - slot.substituteCount} yedek yeri var',
+          )
+        : label;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: ClipPath(
+        clipper: const _TicketClipper(),
+        child: Material(
+          color: member ? const Color(0xFF113C32) : const Color(0xFF132622),
+          child: InkWell(
+            onTap: () => SlotDetailsSheet.show(context, slot),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(19),
+                border: Border.all(
+                  color: member ? mint : const Color(0xFF354C45),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              BookingFormat.timeRange(
+                                slot.startTime,
+                                slot.endTime,
+                              ),
+                              style: const TextStyle(
+                                fontSize: 24,
+                                letterSpacing: -.8,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: 8),
-                        _StatusChip(slot: slot, status: status),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    _OccupancyBar(slot: slot),
-                    if (myRole != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        myRole == PlayerType.regular
-                            ? 'You are a regular player'
-                            : 'You are substitute #${slot.substitutePosition(uid!)}',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w600,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        fit: FlexFit.tight,
+                        child: FittedBox(
+                          alignment: Alignment.centerRight,
+                          fit: BoxFit.scaleDown,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF091915),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text.rich(
+                              TextSpan(
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text:
+                                        '${slot.regularCount}/${slot.regularCapacity}',
+                                    style: const TextStyle(color: mint),
+                                  ),
+                                  TextSpan(
+                                    text: context.words.pick(
+                                      ' + ${slot.substituteCount}/${slot.substituteCapacity} SUBS',
+                                      ' + ${slot.substituteCount}/${slot.substituteCapacity} YEDEK',
+                                    ),
+                                    style: const TextStyle(color: amber),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          context.words.upper(hint),
+                          style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: .6,
+                            color: member
+                                ? mint
+                                : theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: Color(0xFF9BB3AA),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _OccupancyBar(slot: slot),
+                  const SizedBox(height: 13),
+                  const CustomPaint(
+                    size: Size(double.infinity, 1),
+                    painter: _Perforation(),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 48,
+                    child: _ActionButton(
+                      slot: slot,
+                      status: status,
+                      myRole: myRole,
+                      canBook: canBook,
+                      pending: pending,
+                      now: now,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 112,
-                child: _ActionButton(
-                  slot: slot,
-                  status: status,
-                  myRole: myRole,
-                  canBook: canBook,
-                  pending: pending,
-                  now: now,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _TicketClipper extends CustomClipper<Path> {
+  const _TicketClipper();
+  @override
+  Path getClip(Size size) {
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(19)),
+      );
+    final holes = Path();
+    for (final x in [0.0, size.width]) {
+      holes.addOval(
+        Rect.fromCircle(center: Offset(x, size.height - 75), radius: 8),
+      );
+    }
+    return Path.combine(PathOperation.difference, path, holes);
+  }
+
+  @override
+  bool shouldReclip(_TicketClipper oldClipper) => false;
+}
+
+class _Perforation extends CustomPainter {
+  const _Perforation();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = const Color(0xFF496058);
+    for (double x = 0; x < size.width - 4; x += 9) {
+      canvas.drawLine(Offset(x, 0), Offset(x + 4, 0), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Perforation old) => false;
 }
 
 class _ActionButton extends ConsumerWidget {
@@ -119,120 +259,83 @@ class _ActionButton extends ConsumerWidget {
     }
 
     if (status != MatchStatus.upcoming) {
-      return _label(context,
-          status == MatchStatus.inProgress ? 'Playing now' : 'Finished');
+      return _label(
+        context,
+        status == MatchStatus.inProgress
+            ? context.words.playing
+            : context.words.finished,
+      );
     }
 
     if (myRole != null) {
       if (!slot.isCancellationAllowed(now)) {
-        return _label(context, 'Be at the pitch!');
+        return _label(context, context.words.arrive);
       }
       return OutlinedButton(
         onPressed: () => BookingActions.cancel(context, ref, slot),
-        child: const Text('Cancel'),
+        child: Text(context.words.cancel),
       );
     }
 
-    if (slot.isFull) return _label(context, 'Full');
+    if (slot.isFull) return _label(context, context.words.full);
 
-    final label = slot.isRegularFull ? 'Join as sub' : 'Book';
+    final label = slot.isRegularFull
+        ? context.words.joinSub
+        : context.words.book;
     return FilledButton(
       onPressed: canBook ? () => BookingActions.book(context, ref, slot) : null,
       style: slot.isRegularFull
           ? FilledButton.styleFrom(
-              backgroundColor: Colors.orange.shade700,
-              foregroundColor: Colors.white,
+              backgroundColor: amber,
+              foregroundColor: const Color(0xFF362003),
             )
           : null,
-      child: Text(label, maxLines: 1),
+      child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1)),
     );
   }
 
   Widget _label(BuildContext context, String text) => Center(
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-        ),
-      );
-}
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.slot, required this.status});
-
-  final MatchSlot slot;
-  final MatchStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final (String text, Color color) = switch (status) {
-      MatchStatus.inProgress => ('LIVE', Colors.red.shade600),
-      MatchStatus.completed => ('DONE', Colors.grey.shade600),
-      MatchStatus.upcoming => switch (slot.availability) {
-          SlotAvailability.open => ('OPEN', Colors.green.shade700),
-          SlotAvailability.substitutesOnly => ('SUBS ONLY', Colors.orange.shade800),
-          SlotAvailability.full => ('FULL', Colors.grey.shade700),
-        },
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.5,
-        ),
-      ),
-    );
-  }
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: Theme.of(context).textTheme.labelLarge
+          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+    ),
+  );
 }
 
 class _OccupancyBar extends StatelessWidget {
   const _OccupancyBar({required this.slot});
-
   final MatchSlot slot;
-
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final textStyle = theme.textTheme.bodySmall;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => Semantics(
+    label: context.words.pick(
+      '${slot.regularCount} of ${slot.regularCapacity} regular, ${slot.substituteCount} of ${slot.substituteCapacity} substitutes',
+      '${slot.regularCapacity} asil kontenjanının ${slot.regularCount} tanesi, ${slot.substituteCapacity} yedek kontenjanının ${slot.substituteCount} tanesi dolu',
+    ),
+    child: Row(
       children: [
-        Row(
-          children: [
-            Icon(Icons.sports_soccer, size: 14, color: theme.colorScheme.primary),
-            const SizedBox(width: 4),
-            Text('${slot.regularCount}/${slot.regularCapacity} regular',
-                style: textStyle),
-            const SizedBox(width: 12),
-            Icon(Icons.event_seat, size: 14, color: Colors.orange.shade700),
-            const SizedBox(width: 4),
-            Text('${slot.substituteCount}/${slot.substituteCapacity} subs',
-                style: textStyle),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: slot.totalCount / slot.totalCapacity,
-            minHeight: 6,
-            backgroundColor: theme.colorScheme.surfaceContainerHighest,
-            color: slot.isRegularFull
-                ? Colors.orange.shade700
-                : theme.colorScheme.primary,
-          ),
-        ),
+        for (int i = 0; i < slot.regularCapacity; i++)
+          _seat(i < slot.regularCount, mint),
+        const SizedBox(width: 7),
+        for (int i = 0; i < slot.substituteCapacity; i++)
+          _seat(i < slot.substituteCount, amber),
       ],
-    );
-  }
+    ),
+  );
+  Widget _seat(bool filled, Color color) => Expanded(
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      margin: const EdgeInsets.symmetric(horizontal: 1.5),
+      height: 24,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(4),
+        color: color.withValues(alpha: filled ? .88 : .09),
+        border: Border.all(color: color.withValues(alpha: filled ? 1 : .38)),
+      ),
+      child: filled
+          ? const Icon(Icons.check, size: 11, color: Color(0xFF0A2720))
+          : null,
+    ),
+  );
 }

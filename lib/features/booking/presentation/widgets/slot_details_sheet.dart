@@ -1,3 +1,4 @@
+import 'package:forder/core/language.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -40,7 +41,11 @@ class SlotDetailsSheet extends ConsumerWidget {
       maxChildSize: 0.95,
       builder: (context, controller) => slotAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Could not load match: $e')),
+        error: (e, _) => Center(
+          child: Text(
+            context.words.pick('Could not load match.', 'Maç yüklenemedi.'),
+          ),
+        ),
         data: (slot) {
           final isMember = uid != null && slot.hasPlayer(uid);
           final chatOpen = isMember && now.isBefore(slot.endTime);
@@ -55,32 +60,41 @@ class SlotDetailsSheet extends ConsumerWidget {
                 ),
               ),
               Text(
-                BookingFormat.dayLong(BookingFormat.pitchDay(slot.startTime)),
+                BookingFormat.dayLong(
+                  context.words.code,
+                  BookingFormat.pitchDay(slot.startTime),
+                ),
               ),
               const SizedBox(height: 16),
               _InfoRow(
                 icon: Icons.sports_soccer,
-                text:
-                    'Regular players: ${slot.regularCount}/${slot.regularCapacity}',
+                text: context.words.pick(
+                  'Regular players: ${slot.regularCount}/${slot.regularCapacity}',
+                  'Asil oyuncular: ${slot.regularCount}/${slot.regularCapacity}',
+                ),
               ),
               _InfoRow(
                 icon: Icons.event_seat,
-                text:
-                    'Substitutes: ${slot.substituteCount}/${slot.substituteCapacity}',
+                text: context.words.pick(
+                  'Substitutes: ${slot.substituteCount}/${slot.substituteCapacity}',
+                  'Yedekler: ${slot.substituteCount}/${slot.substituteCapacity}',
+                ),
               ),
               _InfoRow(
                 icon: Icons.timer_outlined,
-                text:
-                    'Arrive by '
-                    '${BookingFormat.time(slot.startTime.subtract(BookingPolicy.arrivalLeadTime))}'
-                    ' (10 minutes before kickoff)',
+                text: context.words.pick(
+                  'Arrive by ${BookingFormat.time(slot.startTime.subtract(BookingPolicy.arrivalLeadTime))} (10 minutes before kickoff)',
+                  'En geç ${BookingFormat.time(slot.startTime.subtract(BookingPolicy.arrivalLeadTime))} itibarıyla sahada ol (maçtan 10 dakika önce)',
+                ),
               ),
               _InfoRow(
                 icon: Icons.block,
                 text: slot.isCancellationAllowed(now)
-                    ? 'Cancellation open until '
-                          '${BookingFormat.time(slot.startTime.subtract(BookingPolicy.cancellationCutoff))}'
-                    : 'Cancellation closed',
+                    ? context.words.pick(
+                        'Cancellation open until ${BookingFormat.time(slot.startTime.subtract(BookingPolicy.cancellationCutoff))}',
+                        'Son iptal saati: ${BookingFormat.time(slot.startTime.subtract(BookingPolicy.cancellationCutoff))}',
+                      )
+                    : context.words.closed,
               ),
               if (chatOpen) ...[
                 const SizedBox(height: 12),
@@ -105,16 +119,18 @@ class SlotDetailsSheet extends ConsumerWidget {
                     );
                   },
                   icon: const Icon(Icons.chat_bubble_outline),
-                  label: const Text('Open match chat'),
+                  label: Text(context.words.openChat),
                 ),
               ],
               const Divider(height: 32),
               if (!slot.isPersisted || slot.totalCount == 0)
-                const Text('Nobody has booked this hour yet. Be the first!')
+                Text(context.words.emptySlot)
               else if (!isMember)
                 Text(
-                  'The roster is visible only to players '
-                  'registered for this match.',
+                  context.words.pick(
+                    'The roster is visible only to players registered for this match.',
+                    'Kadroyu yalnızca bu maça kayıtlı oyuncular görebilir.',
+                  ),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -158,14 +174,16 @@ class _Roster extends ConsumerWidget {
         padding: EdgeInsets.all(24),
         child: Center(child: CircularProgressIndicator()),
       ),
-      error: (e, _) => Text('Could not load roster: $e'),
+      error: (e, _) => Text(
+        context.words.pick('Could not load roster.', 'Kadro yüklenemedi.'),
+      ),
       data: (roster) {
         final regulars = roster.where((p) => p.isRegular).toList();
         final subs = roster.where((p) => p.isSubstitute).toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Squad', style: theme.textTheme.titleMedium),
+            Text(context.words.squad, style: theme.textTheme.titleMedium),
             for (final (i, p) in regulars.indexed)
               _PlayerTile(
                 index: i + 1,
@@ -182,10 +200,7 @@ class _Roster extends ConsumerWidget {
               ),
             if (subs.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text(
-                'Substitutes (promoted in this order)',
-                style: theme.textTheme.titleMedium,
-              ),
+              Text(context.words.subs, style: theme.textTheme.titleMedium),
               for (final (i, p) in subs.indexed)
                 _PlayerTile(index: i + 1, player: p, isMe: p.userId == myUid),
             ],
@@ -221,7 +236,14 @@ class _PlayerTile extends StatelessWidget {
         backgroundColor: player.isRegular ? null : Colors.orange.shade100,
         child: Text('$index', style: const TextStyle(fontSize: 12)),
       ),
-      title: Text(isMe ? '${player.fullName} (you)' : player.fullName),
+      title: Text(
+        isMe
+            ? context.words.pick(
+                '${player.fullName} (you)',
+                '${player.fullName} (sen)',
+              )
+            : player.fullName,
+      ),
       trailing: reportButton,
     );
   }

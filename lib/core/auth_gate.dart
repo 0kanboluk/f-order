@@ -1,3 +1,4 @@
+import 'package:forder/core/language.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,10 +20,9 @@ class AuthGate extends ConsumerWidget {
     final auth = ref.watch(authUidProvider);
 
     return auth.when(
-      loading: () =>
-          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (_, _) =>
-          const Scaffold(body: Center(child: Text('Authentication error'))),
+          Scaffold(body: Center(child: Text(context.words.authError))),
       data: (uid) {
         if (uid == null) {
           return const LoginScreen();
@@ -33,21 +33,18 @@ class AuthGate extends ConsumerWidget {
         return profile.when(
           loading: () =>
               const Scaffold(body: Center(child: CircularProgressIndicator())),
-          error: (_, _) => const _AccountStatusScreen(
-            message: 'Unable to load your profile.',
-          ),
+          error: (_, _) =>
+              _AccountStatusScreen(message: context.words.profileError),
           data: (user) {
             // Authentication can finish before profile creation
             if (user == null || !user.isComplete) {
-              return const _AccountStatusScreen(
-                message: 'Your profile is incomplete.',
-              );
+              return _AccountStatusScreen(message: context.words.incomplete);
             }
 
             // Deactivated users cannot access the booking dashboard
             if (!user.isActive) {
-              return const _AccountStatusScreen(
-                message: 'Your account has been deactivated.',
+              return _AccountStatusScreen(
+                message: context.words.inactiveAccount,
               );
             }
 
@@ -71,7 +68,7 @@ class _AccountStatusScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Account status')),
+      appBar: AppBar(title: Text(context.words.status)),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -86,7 +83,7 @@ class _AccountStatusScreen extends ConsumerWidget {
                 onPressed: () async {
                   await ref.read(authServiceProvider).logout();
                 },
-                child: const Text('Sign out'),
+                child: Text(context.words.logout),
               ),
             ],
           ),

@@ -1,4 +1,16 @@
 {
+  "hosting": {
+    "site": "forder-01414",
+    "public": "build/web",
+    "ignore": ["**/.*", "**/*.map", "**/node_modules/**"],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [{"key": "Cache-Control", "value": "public,max-age=0,must-revalidate"}]
+      }
+    ],
+    "rewrites": [{"source": "**", "destination": "/index.html"}]
+  },
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"

@@ -1,3 +1,7 @@
+import 'package:forder/core/language.dart';
+
+import '../../../core/stadium.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,89 +31,119 @@ class BookingCalendarScreen extends ConsumerWidget {
     final isToday = day == PitchSchedule.dayOf(now);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(pitch?.name ?? 'F-order', overflow: TextOverflow.ellipsis),
-        actions: [
-          IconButton(
-            tooltip: 'Notifications',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const NotificationInbox()),
-            ),
-          ),
-          // Opens the identity module's user profile
-          IconButton(
-            tooltip: 'My profile',
-            icon: const Icon(Icons.account_circle),
-            onPressed: () => Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const ProfileScreen())),
-          ),
-        ],
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: CustomScrollView(
-            slivers: [
-              if (pitch?.open == false)
-                const SliverToBoxAdapter(
-                  child: ListTile(title: Text('New bookings are paused.')),
-                ),
-              const SliverToBoxAdapter(child: ArrivalRuleBanner()),
-              const SliverToBoxAdapter(child: BookingRestrictionBanner()),
-              const SliverToBoxAdapter(child: NextMatchCard()),
-              const SliverToBoxAdapter(child: DaySelector()),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-                  child: Text(
-                    BookingFormat.dayLong(day),
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-              slotsAsync.when(
-                loading: () => const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                error: (e, _) => SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
+      body: Stadium(
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        'Could not load the calendar.\n$e',
-                        textAlign: TextAlign.center,
+                      padding: const EdgeInsets.fromLTRB(14, 16, 14, 12),
+                      child: Stack(
+                        alignment: Alignment.topCenter,
+                        children: [
+                          const StadiumTitle(),
+                          Row(
+                            children: [
+                              IconButton.filledTonal(
+                                tooltip: context.words.notifications,
+                                icon: const Icon(Icons.notifications_outlined),
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const NotificationInbox(),
+                                  ),
+                                ),
+                              ),
+                              const LanguageButton(),
+                              const Spacer(),
+                              IconButton.filledTonal(
+                                tooltip: context.words.profile,
+                                icon: const Icon(Icons.person_outline),
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const ProfileScreen(),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ),
-                data: (slots) {
-                  // Hide matches that already finished today.
-                  final visible = isToday
-                      ? slots.where((s) => s.endTime.isAfter(now)).toList()
-                      : slots;
-                  if (visible.isEmpty) {
-                    return const SliverFillRemaining(
+                  if (pitch != null && pitch.name != 'F-order')
+                    SliverToBoxAdapter(
+                      child: Center(
+                        child: Text(
+                          pitch.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  const SliverToBoxAdapter(child: DaySelector()),
+                  if (pitch?.open == false)
+                    SliverToBoxAdapter(
+                      child: ListTile(title: Text(context.words.paused)),
+                    ),
+                  const SliverToBoxAdapter(child: ArrivalRuleBanner()),
+                  const SliverToBoxAdapter(child: BookingRestrictionBanner()),
+                  const SliverToBoxAdapter(child: NextMatchCard()),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+                      child: Text(
+                        BookingFormat.dayLong(context.words.code, day),
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                  slotsAsync.when(
+                    loading: () => const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (e, _) => SliverFillRemaining(
                       hasScrollBody: false,
                       child: Center(
-                        child: Text('No more matches today. See you tomorrow!'),
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            context.words.pick(
+                              'Could not load the calendar.',
+                              'Takvim yüklenemedi.',
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                       ),
-                    );
-                  }
-                  return SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 24),
-                    sliver: SliverList.builder(
-                      itemCount: visible.length,
-                      itemBuilder: (_, i) => SlotCard(slot: visible[i]),
                     ),
-                  );
-                },
+                    data: (slots) {
+                      // Hide matches that already finished today.
+                      final visible = isToday
+                          ? slots.where((s) => s.endTime.isAfter(now)).toList()
+                          : slots;
+                      if (visible.isEmpty) {
+                        return SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(child: Text(context.words.tomorrow)),
+                        );
+                      }
+                      return SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                        sliver: SliverList.builder(
+                          itemCount: visible.length,
+                          itemBuilder: (_, i) => SlotCard(slot: visible[i]),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

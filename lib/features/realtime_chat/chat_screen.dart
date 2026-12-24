@@ -1,7 +1,11 @@
+import 'package:forder/core/language.dart';
+
 import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'chat_service.dart';
 import 'message_model.dart';
 
@@ -23,9 +27,8 @@ class _ChatScreenState extends State<ChatScreen> {
   late final ChatService service;
   final input = TextEditingController();
   StreamSubscription<User?>? authSub;
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
-  matchSub,
-  profileSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? matchSub,
+      profileSub;
   Stream<List<ChatMessage>>? messages;
   Map<String, dynamic>? match, profile;
   Timer? timer;
@@ -48,32 +51,26 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       if (userId != null) return;
       userId = user.uid;
-      matchSub = service.watchMatch(widget.matchId).listen(
-        (s) {
-          if (!mounted || failure != null) return;
-          if (s.metadata.isFromCache) return;
-          match = s.data();
-          if (match == null) {
-            close('Match not found.');
-            return;
-          }
-          refreshAccess();
-        },
-        onError: (Object e) => close('Match access unavailable.'),
-      );
-      profileSub = service.watchProfile(user.uid).listen(
-        (s) {
-          if (!mounted || failure != null) return;
-          if (s.metadata.isFromCache) return;
-          profile = s.data();
-          if (profile == null) {
-            close('Complete your profile first.');
-            return;
-          }
-          refreshAccess();
-        },
-        onError: (Object e) => close('Profile access unavailable.'),
-      );
+      matchSub = service.watchMatch(widget.matchId).listen((s) {
+        if (!mounted || failure != null) return;
+        if (s.metadata.isFromCache) return;
+        match = s.data();
+        if (match == null) {
+          close('Match not found.');
+          return;
+        }
+        refreshAccess();
+      }, onError: (Object e) => close('Match access unavailable.'));
+      profileSub = service.watchProfile(user.uid).listen((s) {
+        if (!mounted || failure != null) return;
+        if (s.metadata.isFromCache) return;
+        profile = s.data();
+        if (profile == null) {
+          close('Complete your profile first.');
+          return;
+        }
+        refreshAccess();
+      }, onError: (Object e) => close('Profile access unavailable.'));
     });
     timer = Timer.periodic(const Duration(seconds: 1), (_) => refreshAccess());
   }
@@ -121,9 +118,21 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted && clear && input.text == text) input.clear();
     } catch (e) {
       if (mounted && failure == null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is ArgumentError
+                  ? context.words.pick(
+                      'Enter 1–500 characters.',
+                      '1–500 karakter gir.',
+                    )
+                  : context.words.pick(
+                      'Message could not be sent.',
+                      'Mesaj gönderilemedi.',
+                    ),
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) {
@@ -148,7 +157,9 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        widget.title == null ? 'Match chat' : 'Match chat · ${widget.title}',
+        widget.title == null
+            ? context.words.chat
+            : '${context.words.chat} · ${widget.title}',
       ),
     ),
     body: SafeArea(
@@ -159,25 +170,26 @@ class _ChatScreenState extends State<ChatScreen> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(failure!, textAlign: TextAlign.center),
+                    child: Text(
+                      context.words.translated(failure!),
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 )
               : !ready
               ? const Center(child: CircularProgressIndicator())
               : Column(
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Text('Temporary chat • closes at match end'),
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(context.words.temporary),
                     ),
                     Expanded(
                       child: StreamBuilder<List<ChatMessage>>(
                         stream: messages,
                         builder: (context, snapshot) {
                           if (snapshot.hasError) {
-                            return const Center(
-                              child: Text('Chat access unavailable.'),
-                            );
+                            return Center(child: Text(context.words.chatError));
                           }
                           if (!snapshot.hasData) {
                             return const Center(
@@ -186,7 +198,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           }
                           final items = snapshot.data!;
                           if (items.isEmpty) {
-                            return const Center(child: Text('No messages yet.'));
+                            return Center(child: Text(context.words.emptyChat));
                           }
                           return ListView.builder(
                             reverse: true,
@@ -195,7 +207,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               final m = items[index];
                               final mine = m.uid == userId;
                               final time = m.createdAt == null
-                                  ? 'Sending…'
+                                  ? context.words.sending
                                   : TimeOfDay.fromDateTime(
                                       m.createdAt!.toLocal(),
                                     ).format(context);
@@ -205,9 +217,9 @@ class _ChatScreenState extends State<ChatScreen> {
                                     : Alignment.centerLeft,
                                 child: Card(
                                   color: mine
-                                      ? Theme.of(
-                                          context,
-                                        ).colorScheme.secondaryContainer
+                                      ? Theme.of(context)
+                                            .colorScheme
+                                            .secondaryContainer
                                       : null,
                                   margin: const EdgeInsets.symmetric(
                                     horizontal: 12,
@@ -222,16 +234,16 @@ class _ChatScreenState extends State<ChatScreen> {
                                       children: [
                                         Text(
                                           m.name,
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.labelMedium,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium,
                                         ),
                                         Text(m.text),
                                         Text(
                                           time,
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.labelSmall,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall,
                                         ),
                                       ],
                                     ),
@@ -248,10 +260,10 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: Wrap(
                         spacing: 6,
                         children: [
-                          for (final p in const [
-                            'At the pitch!',
-                            'Coming in 2 mins',
-                            'Need a goalkeeper',
+                          for (final p in [
+                            context.words.atPitch,
+                            context.words.coming,
+                            context.words.keeper,
                           ])
                             ActionChip(
                               label: Text(p),
@@ -268,8 +280,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             child: TextField(
                               controller: input,
                               maxLength: 500,
-                              decoration: const InputDecoration(
-                                hintText: 'Message',
+                              decoration: InputDecoration(
+                                hintText: context.words.message,
                               ),
                               onSubmitted: (v) => send(v, clear: true),
                             ),

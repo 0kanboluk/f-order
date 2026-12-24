@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'core/language.dart';
 import 'firebase_options.dart';
 
 /// Run against the local Firebase Emulator Suite with:
@@ -42,5 +43,11 @@ Future<void> main() async {
     FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
   }
 
-  runApp(const ProviderScope(child: FOrderApp()));
+  final locale = await readLanguage();
+  runApp(
+    ProviderScope(
+      overrides: [initialLanguageProvider.overrideWithValue(locale)],
+      child: const FOrderApp(),
+    ),
+  );
 }

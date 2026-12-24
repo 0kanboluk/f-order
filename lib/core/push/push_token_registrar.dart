@@ -13,6 +13,8 @@ import '../providers.dart';
 ///
 /// Watching this provider keeps registration alive for the signed-in user.
 final pushTokenRegistrarProvider = Provider<void>((ref) {
+  // Web has no push service worker or notification sender on Spark.
+  if (kIsWeb) return;
   final uid = ref.watch(authUidProvider).value;
   if (uid == null) return;
 

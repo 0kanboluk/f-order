@@ -1,3 +1,4 @@
+import 'package:forder/core/language.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,16 +26,16 @@ class AdminScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Confirm action'),
+        title: Text(context.words.confirmAction),
         content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(context.words.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Confirm'),
+            child: Text(context.words.confirm),
           ),
         ],
       ),
@@ -46,15 +47,23 @@ class AdminScreen extends ConsumerWidget {
       await action();
 
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(successMessage)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.words.pick(successMessage, 'Hesap güncellendi'),
+            ),
+          ),
+        );
       }
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(errorMessage)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.words.pick(errorMessage, 'Hesap güncellenemedi'),
+            ),
+          ),
+        );
       }
     }
   }
@@ -66,18 +75,18 @@ class AdminScreen extends ConsumerWidget {
 
     return admin.when(
       loading: () => Scaffold(
-        appBar: AppBar(title: const Text('Administration')),
+        appBar: AppBar(title: Text(context.words.admin)),
         body: const Center(child: CircularProgressIndicator()),
       ),
       error: (_, _) => Scaffold(
-        appBar: AppBar(title: const Text('Administration')),
-        body: const Center(child: Text('Unable to verify permissions')),
+        appBar: AppBar(title: Text(context.words.admin)),
+        body: Center(child: Text(context.words.permissions)),
       ),
       data: (allowed) {
         if (!allowed) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Administration')),
-            body: const Center(child: Text('Access denied')),
+            appBar: AppBar(title: Text(context.words.admin)),
+            body: Center(child: Text(context.words.denied)),
           );
         }
 
@@ -85,13 +94,16 @@ class AdminScreen extends ConsumerWidget {
           length: 2,
           child: Scaffold(
             appBar: AppBar(
-              title: const Text('Administration'),
-              bottom: const TabBar(
+              title: Text(context.words.admin),
+              bottom: TabBar(
                 tabs: [
-                  Tab(icon: Icon(Icons.people_outline), text: 'Users'),
                   Tab(
-                    icon: Icon(Icons.cleaning_services_outlined),
-                    text: 'Chat cleanup',
+                    icon: const Icon(Icons.people_outline),
+                    text: context.words.users,
+                  ),
+                  Tab(
+                    icon: const Icon(Icons.cleaning_services_outlined),
+                    text: context.words.cleanup,
                   ),
                 ],
               ),
@@ -129,7 +141,7 @@ class _UsersTab extends ConsumerWidget {
 
     return users.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, _) => const Center(child: Text('Unable to load users')),
+      error: (_, _) => Center(child: Text(context.words.loadUsers)),
       data: (list) => ListView.builder(
         itemCount: list.length,
         itemBuilder: (context, index) {
@@ -140,9 +152,9 @@ class _UsersTab extends ConsumerWidget {
               title: Text(user.fullName),
               subtitle: Text(
                 '${user.roomNumber}\n'
-                'No-shows: ${user.noShowCount}\n'
-                'Status: ${user.isActive ? "Active" : "Inactive"}\n'
-                'Ban: ${user.isBanned(now) ? "Active" : "None"}',
+                '${context.words.pick("No-shows", "Katılmadığı maçlar")}: ${user.noShowCount}\n'
+                '${context.words.pick("Status", "Durum")}: ${user.isActive ? context.words.active : context.words.deactivated}\n'
+                '${context.words.pick("Ban", "Yasak")}: ${user.isBanned(now) ? context.words.active : context.words.pick("None", "Yok")}',
               ),
               isThreeLine: true,
               trailing: PopupMenuButton<String>(
@@ -150,16 +162,14 @@ class _UsersTab extends ConsumerWidget {
                   if (action == 'toggle') {
                     await onConfirm(
                       context,
-                      'Change account activation status?',
-                      () => repository.setAccountActive(
-                        user.uid,
-                        !user.isActive,
-                      ),
+                      context.words.toggleAccount,
+                      () =>
+                          repository.setAccountActive(user.uid, !user.isActive),
                     );
                   } else if (action == 'revoke') {
                     await onConfirm(
                       context,
-                      'Revoke the current booking ban?',
+                      context.words.revokeQuestion,
                       () => repository.revokeBan(user.uid),
                     );
                   }
@@ -167,12 +177,16 @@ class _UsersTab extends ConsumerWidget {
                 itemBuilder: (_) => [
                   PopupMenuItem(
                     value: 'toggle',
-                    child: Text(user.isActive ? 'Deactivate' : 'Activate'),
+                    child: Text(
+                      user.isActive
+                          ? context.words.deactivate
+                          : context.words.activate,
+                    ),
                   ),
                   if (user.isBanned(now))
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'revoke',
-                      child: Text('Revoke ban'),
+                      child: Text(context.words.revoke),
                     ),
                 ],
               ),
@@ -201,16 +215,14 @@ class _ChatCleanupTab extends ConsumerWidget {
       stream: cleanup.watchExpiredMatches(now),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Center(child: Text('Unable to load ended matches'));
+          return Center(child: Text(context.words.loadEnded));
         }
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
         final docs = snapshot.data!;
         if (docs.isEmpty) {
-          return const Center(
-            child: Text('No ended matches to clean up yet.'),
-          );
+          return Center(child: Text(context.words.noEnded));
         }
         return ListView.builder(
           padding: const EdgeInsets.all(8),
@@ -221,7 +233,7 @@ class _ChatCleanupTab extends ConsumerWidget {
             final start = (data['startTime'] as Timestamp?)?.toDate().toUtc();
             final end = (data['endTime'] as Timestamp?)?.toDate().toUtc();
             final title = start != null && end != null
-                ? '${BookingFormat.dateTime(start)} – ${BookingFormat.time(end)}'
+                ? '${BookingFormat.dateTime(context.words.code, start)} – ${BookingFormat.time(end)}'
                 : doc.id;
             return Card(
               child: ListTile(
@@ -231,6 +243,7 @@ class _ChatCleanupTab extends ConsumerWidget {
                 trailing: FilledButton.tonal(
                   onPressed: () async {
                     final messenger = ScaffoldMessenger.of(context);
+                    final words = context.words;
                     try {
                       final deleted = await cleanup.deleteExpiredMessages(
                         doc.id,
@@ -239,18 +252,28 @@ class _ChatCleanupTab extends ConsumerWidget {
                         SnackBar(
                           content: Text(
                             deleted == 0
-                                ? 'No expired messages found.'
-                                : 'Deleted $deleted expired message(s).',
+                                ? words.noExpired
+                                : words.pick(
+                                    'Deleted $deleted expired message(s).',
+                                    'Süresi dolan $deleted mesaj silindi.',
+                                  ),
                           ),
                         ),
                       );
                     } catch (e) {
                       messenger.showSnackBar(
-                        SnackBar(content: Text('Cleanup failed: $e')),
+                        SnackBar(
+                          content: Text(
+                            words.pick(
+                              'Cleanup failed.',
+                              'Temizlik başarısız oldu.',
+                            ),
+                          ),
+                        ),
                       );
                     }
                   },
-                  child: const Text('Purge'),
+                  child: Text(context.words.purge),
                 ),
               ),
             );

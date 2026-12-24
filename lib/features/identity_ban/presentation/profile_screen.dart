@@ -1,3 +1,4 @@
+import 'package:forder/core/language.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,13 +18,13 @@ class ProfileScreen extends ConsumerWidget {
     final isAdmin = ref.watch(isAdminProvider).asData?.value ?? false;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My profile')),
+      appBar: AppBar(title: Text(context.words.profile)),
       body: profile.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => const Center(child: Text('Unable to load profile')),
+        error: (_, _) => Center(child: Text(context.words.loadProfile)),
         data: (user) {
           if (user == null) {
-            return const Center(child: Text('Profile not found'));
+            return Center(child: Text(context.words.missingProfile));
           }
 
           final banned = user.isBanned(now);
@@ -42,22 +43,26 @@ class ProfileScreen extends ConsumerWidget {
               const SizedBox(height: 24),
               ListTile(
                 leading: const Icon(Icons.phone),
-                title: const Text('Phone number'),
+                title: Text(context.words.phone),
                 subtitle: Text(user.phoneNumber),
               ),
               ListTile(
                 leading: const Icon(Icons.home),
-                title: const Text('Dormitory'),
+                title: Text(context.words.dorm),
                 subtitle: Text('${user.dormBlock} - ${user.roomNumber}'),
               ),
               ListTile(
                 leading: const Icon(Icons.verified_user),
-                title: const Text('Account status'),
-                subtitle: Text(user.isActive ? 'Active' : 'Deactivated'),
+                title: Text(context.words.status),
+                subtitle: Text(
+                  user.isActive
+                      ? context.words.active
+                      : context.words.deactivated,
+                ),
               ),
               ListTile(
                 leading: const Icon(Icons.warning_amber),
-                title: const Text('Confirmed no-show incidents'),
+                title: Text(context.words.noShows),
                 subtitle: Text('${user.noShowCount}'),
               ),
               Card(
@@ -71,17 +76,18 @@ class ProfileScreen extends ConsumerWidget {
                         size: 36,
                       ),
                       const SizedBox(height: 8),
-                      Text(banned ? 'Active booking ban' : 'No active ban'),
+                      Text(banned ? context.words.ban : context.words.noBan),
                       if (banned)
                         Text(
-                          '${remaining.inDays} days, '
-                          '${remaining.inHours % 24} hours, '
-                          '${remaining.inMinutes % 60} minutes remaining',
+                          context.words.pick(
+                            '${remaining.inDays} days, ${remaining.inHours % 24} hours, ${remaining.inMinutes % 60} minutes remaining',
+                            'Kalan süre: ${remaining.inDays} gün, ${remaining.inHours % 24} saat, ${remaining.inMinutes % 60} dakika',
+                          ),
                         ),
                       Text(
                         user.canBook(now)
-                            ? 'Eligible for booking'
-                            : 'Booking restricted',
+                            ? context.words.eligible
+                            : context.words.restricted,
                       ),
                     ],
                   ),
@@ -92,7 +98,7 @@ class ProfileScreen extends ConsumerWidget {
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const AdminScreen()),
                   ),
-                  child: const Text('Administration'),
+                  child: Text(context.words.admin),
                 ),
               const SizedBox(height: 16),
               OutlinedButton(
@@ -103,7 +109,7 @@ class ProfileScreen extends ConsumerWidget {
                     Navigator.of(context).popUntil((route) => route.isFirst);
                   }
                 },
-                child: const Text('Sign out'),
+                child: Text(context.words.logout),
               ),
             ],
           );

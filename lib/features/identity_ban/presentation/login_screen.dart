@@ -1,3 +1,7 @@
+import 'package:forder/core/language.dart';
+
+import '../../../core/stadium.dart';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,7 +27,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   bool _busy = false;
   bool _hidePassword = true;
-  String? _error;
+  String Function(AppStrings)? _error;
+
+  bool _validated = false;
+  Locale? _lastLocale;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context);
+    if (_lastLocale != null && _lastLocale != locale && _validated) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _formKey.currentState?.validate();
+      });
+    }
+    _lastLocale = locale;
+  }
 
   /// Releases resources associated with the input fields
   @override
@@ -37,6 +55,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   /// Validates credentials and authenticates the user
   Future<void> _login() async {
+    _validated = true;
     if (_busy || !_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -56,9 +75,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } catch (error) {
       if (mounted) {
         setState(
-          () => _error = error is FirebaseException
-              ? 'Login failed (${error.code}). Check your name, block, room and PIN.'
-              : 'Check your registration and account status.',
+          () => _error = (words) => error is FirebaseException
+              ? words.pick(
+                  'Login failed (${error.code}). Check your name, block, room and PIN.',
+                  'Giriş başarısız (${error.code}). Ad, blok, oda ve PIN bilgilerini kontrol et.',
+                )
+              : words.pick(
+                  'Check your registration and account status.',
+                  'Kayıt bilgilerini ve hesap durumunu kontrol et.',
+                ),
         );
       }
     } finally {
@@ -71,14 +96,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Forgot PIN?'),
-        content: const Text(
-          'Contact dorm management or the pitch administrator to reset your account access.',
-        ),
+        title: Text(context.words.forgot),
+        content: Text(context.words.help),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('OK'),
+            child: Text(context.words.ok),
           ),
         ],
       ),
@@ -89,100 +112,116 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('F-order')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Form(
-              key: _formKey,
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                children: [
-                  const Icon(Icons.sports_soccer, size: 72),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Welcome to F-order',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Sign in with your full name, block, room and PIN',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      body: Stadium(
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.all(24),
+                  children: [
+                    const Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox(width: double.infinity, child: StadiumTitle()),
+                        Positioned(right: 0, top: 0, child: LanguageButton()),
+                      ],
                     ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 28),
-                  TextFormField(
-                    controller: _name,
-                    keyboardType: TextInputType.name,
-                    decoration: const InputDecoration(
-                      labelText: 'Full name',
-                      prefixIcon: Icon(Icons.person_outline),
+                    const SizedBox(height: 8),
+                    Text(
+                      context.words.loginHint,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                    validator: ProfileValidator.validateFullName,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _block,
-                    decoration: const InputDecoration(
-                      labelText: 'Dormitory block',
-                    ),
-                    validator: ProfileValidator.validateDormBlock,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _room,
-                    decoration: const InputDecoration(labelText: 'Room number'),
-                    validator: ProfileValidator.validateRoomNumber,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _password,
-                    keyboardType: TextInputType.number,
-                    obscureText: _hidePassword,
-                    decoration: InputDecoration(
-                      labelText: '6-digit PIN',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _hidePassword
-                              ? Icons.visibility
-                              : Icons.visibility_off,
-                        ),
-                        onPressed: () {
-                          setState(() => _hidePassword = !_hidePassword);
-                        },
+                    const SizedBox(height: 28),
+                    TextFormField(
+                      controller: _name,
+                      keyboardType: TextInputType.name,
+                      decoration: InputDecoration(
+                        labelText: context.words.name,
+                        prefixIcon: const Icon(Icons.person_outline),
+                      ),
+                      validator: (value) => context.words.validation(
+                        ProfileValidator.validateFullName(value),
                       ),
                     ),
-                    validator: ProfileValidator.validatePassword,
-                  ),
-                  const SizedBox(height: 24),
-                  if (_error != null) ...[
-                    Text(_error!, style: const TextStyle(color: Colors.red)),
-                    const SizedBox(height: 12),
-                  ],
-                  FilledButton(
-                    onPressed: _busy ? null : _login,
-                    child: Text(_busy ? 'Please wait...' : 'Sign in'),
-                  ),
-                  TextButton(
-                    onPressed: _busy ? null : _showPasswordHelp,
-                    child: const Text('Forgot PIN?'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _busy
-                        ? null
-                        : () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const RegistrationScreen(),
-                            ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _block,
+                      decoration: InputDecoration(
+                        labelText: context.words.block,
+                      ),
+                      validator: (value) => context.words.validation(
+                        ProfileValidator.validateDormBlock(value),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _room,
+                      decoration: InputDecoration(
+                        labelText: context.words.room,
+                      ),
+                      validator: (value) => context.words.validation(
+                        ProfileValidator.validateRoomNumber(value),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _password,
+                      keyboardType: TextInputType.number,
+                      obscureText: _hidePassword,
+                      decoration: InputDecoration(
+                        labelText: context.words.pin,
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _hidePassword
+                                ? Icons.visibility
+                                : Icons.visibility_off,
                           ),
-                    child: const Text('Create account'),
-                  ),
-                ],
+                          onPressed: () {
+                            setState(() => _hidePassword = !_hidePassword);
+                          },
+                        ),
+                      ),
+                      validator: (value) => context.words.validation(
+                        ProfileValidator.validatePassword(value),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    if (_error != null) ...[
+                      Text(
+                        _error!(context.words),
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    FilledButton(
+                      onPressed: _busy ? null : _login,
+                      child: Text(
+                        _busy ? context.words.wait : context.words.signIn,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _busy ? null : _showPasswordHelp,
+                      child: Text(context.words.forgot),
+                    ),
+                    OutlinedButton(
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const RegistrationScreen(),
+                              ),
+                            ),
+                      child: Text(context.words.create),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

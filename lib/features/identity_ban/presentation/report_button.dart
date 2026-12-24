@@ -1,3 +1,4 @@
+import 'package:forder/core/language.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -37,19 +38,21 @@ class _ReportButtonState extends ConsumerState<ReportButton> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Report no-show'),
+          title: Text(context.words.report),
           content: Text(
-            'Report ${widget.targetName} for not attending this match?\n\n'
-            'Four independent reports trigger a seven-day booking ban.',
+            context.words.pick(
+              'Report ${widget.targetName} for not attending this match?\n\nFour independent reports trigger a seven-day booking ban.',
+              '${widget.targetName} adlı oyuncunun maça gelmediğini bildirmek istiyor musun?\n\nDört farklı oyuncu bildirirse yedi günlük rezervasyon yasağı uygulanır.',
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
+              child: Text(context.words.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Submit report'),
+              child: Text(context.words.submit),
             ),
           ],
         ),
@@ -65,16 +68,17 @@ class _ReportButtonState extends ConsumerState<ReportButton> {
 
       setState(() => _submitted = true);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Report submitted successfully')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.words.sentReport)));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Report could not be submitted. '
-              'Check the reporting window and previous reports.',
+              context.words.pick(
+                'Report could not be submitted. Check the reporting window and previous reports.',
+                'Bildirim gönderilemedi. Bildirim süresini ve önceki bildirimlerini kontrol et.',
+              ),
             ),
           ),
         );
@@ -88,7 +92,7 @@ class _ReportButtonState extends ConsumerState<ReportButton> {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      tooltip: _submitted ? 'Report submitted' : 'Report no-show',
+      tooltip: _submitted ? context.words.reported : context.words.report,
       icon: Icon(
         _submitted ? Icons.check_circle : Icons.flag_outlined,
         color: _submitted ? Colors.green : Colors.red,

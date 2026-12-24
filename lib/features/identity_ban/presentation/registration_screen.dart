@@ -1,3 +1,4 @@
+import 'package:forder/core/language.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,7 +25,21 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   final _confirmation = TextEditingController();
 
   bool _busy = false;
-  String? _error;
+  String Function(AppStrings)? _error;
+
+  bool _validated = false;
+  Locale? _lastLocale;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context);
+    if (_lastLocale != null && _lastLocale != locale && _validated) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _formKey.currentState?.validate();
+      });
+    }
+    _lastLocale = locale;
+  }
 
   /// Releases all registration form controllers
   @override
@@ -45,6 +60,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
 
   /// Creates the authentication account and its application profile
   Future<void> _register() async {
+    _validated = true;
     if (_busy || !_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -69,7 +85,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     } catch (error) {
       if (mounted) {
         setState(
-          () => _error =
+          () => _error = (words) =>
               error is StateError ||
                   (error is FirebaseAuthException &&
                       [
@@ -77,10 +93,19 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                         'invalid-credential',
                         'wrong-password',
                       ].contains(error.code))
-              ? 'This name, block and room are already registered. Try signing in.'
+              ? words.pick(
+                  'This name, block and room are already registered. Try signing in.',
+                  'Bu ad, blok ve oda zaten kayıtlı. Giriş yapmayı dene.',
+                )
               : error is FirebaseException
-              ? 'Registration failed (${error.plugin}/${error.code}). Please retry.'
-              : 'Registration failed (${error.runtimeType}). Please retry.',
+              ? words.pick(
+                  'Registration failed (${error.plugin}/${error.code}). Please retry.',
+                  'Kayıt başarısız (${error.plugin}/${error.code}). Tekrar dene.',
+                )
+              : words.pick(
+                  'Registration failed (${error.runtimeType}). Please retry.',
+                  'Kayıt başarısız (${error.runtimeType}). Tekrar dene.',
+                ),
         );
       }
     } finally {
@@ -102,7 +127,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       child: TextFormField(
         controller: controller,
         decoration: InputDecoration(labelText: label, hintText: hintText),
-        validator: validator,
+        validator: (value) => context.words.validation(validator(value)),
         keyboardType: keyboardType,
         obscureText: obscureText,
         enabled: !_busy,
@@ -114,7 +139,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Create account')),
+      appBar: AppBar(
+        title: Text(context.words.create),
+        actions: const [LanguageButton(), SizedBox(width: 12)],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -126,38 +154,38 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 children: [
                   _field(
                     controller: _name,
-                    label: 'Full name',
+                    label: context.words.name,
                     validator: ProfileValidator.validateFullName,
                   ),
                   _field(
                     controller: _phone,
-                    label: 'Phone number',
+                    label: context.words.phone,
                     hintText: '0555 123 45 67',
                     validator: ProfileValidator.validatePhoneNumber,
                     keyboardType: TextInputType.phone,
                   ),
                   _field(
                     controller: _block,
-                    label: 'Dormitory block',
-                    hintText: 'e.g. A',
+                    label: context.words.block,
+                    hintText: context.words.blockHint,
                     validator: ProfileValidator.validateDormBlock,
                   ),
                   _field(
                     controller: _room,
-                    label: 'Room number',
-                    hintText: 'e.g. 813',
+                    label: context.words.room,
+                    hintText: context.words.roomHint,
                     validator: ProfileValidator.validateRoomNumber,
                   ),
                   _field(
                     controller: _password,
-                    label: '6-digit PIN',
+                    label: context.words.pin,
                     keyboardType: TextInputType.number,
                     validator: ProfileValidator.validatePassword,
                     obscureText: true,
                   ),
                   _field(
                     controller: _confirmation,
-                    label: 'Confirm PIN',
+                    label: context.words.confirmPin,
                     keyboardType: TextInputType.number,
                     validator: (value) =>
                         ProfileValidator.validatePasswordConfirmation(
@@ -167,12 +195,17 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     obscureText: true,
                   ),
                   if (_error != null) ...[
-                    Text(_error!, style: const TextStyle(color: Colors.red)),
+                    Text(
+                      _error!(context.words),
+                      style: const TextStyle(color: Colors.red),
+                    ),
                     const SizedBox(height: 12),
                   ],
                   FilledButton(
                     onPressed: _busy ? null : _register,
-                    child: Text(_busy ? 'Creating account...' : 'Register'),
+                    child: Text(
+                      _busy ? context.words.creating : context.words.register,
+                    ),
                   ),
                 ],
               ),
