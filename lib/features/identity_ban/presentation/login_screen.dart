@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +17,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
+  final _block = TextEditingController();
+  final _room = TextEditingController();
   final _password = TextEditingController();
 
   bool _busy = false;
@@ -26,6 +29,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _block.dispose();
+    _room.dispose();
     _password.dispose();
     super.dispose();
   }
@@ -42,12 +47,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await ref
           .read(authServiceProvider)
-          .login(fullName: _name.text, password: _password.text);
-    } catch (_) {
+          .login(
+            fullName: _name.text,
+            dormBlock: _block.text,
+            roomNumber: _room.text,
+            password: _password.text,
+          );
+    } catch (error) {
       if (mounted) {
         setState(
-          () => _error =
-              'Login failed. Check your full name, PIN, or account status.',
+          () => _error = error is FirebaseException
+              ? 'Login failed (${error.code}). Check your name, block, room and PIN.'
+              : 'Check your registration and account status.',
         );
       }
     } finally {
@@ -97,7 +108,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Sign in with your full name and PIN',
+                    'Sign in with your full name, block, room and PIN',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -112,6 +123,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       prefixIcon: Icon(Icons.person_outline),
                     ),
                     validator: ProfileValidator.validateFullName,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _block,
+                    decoration: const InputDecoration(
+                      labelText: 'Dormitory block',
+                    ),
+                    validator: ProfileValidator.validateDormBlock,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _room,
+                    decoration: const InputDecoration(labelText: 'Room number'),
+                    validator: ProfileValidator.validateRoomNumber,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(

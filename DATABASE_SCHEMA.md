@@ -1,27 +1,31 @@
-# F-order Firebase backend sözleşmesi
+# F-order — ücretsiz Spark yapılandırması
 
-Hedef proje `forder-01414`. Yerel testler yalnızca `demo-forder-spark` projesinde çalışır. Canlı ayarlar yerel dosyalardan doğrulanamaz.
+Hedef `forder-01414`, Firestore Standard `europe-west3`. Faturalandırma bağlanmaz.
+Firebase Authentication içinde Email/Password etkinleştirilir. SMS, Blaze,
+Secret Manager ve Cloud Functions kullanılmaz. Kota dolduğunda istekler
+durabilir. Varsayılan firebase.json yalnızca Firestore dağıtır.
 
 ## Kimlik doğrulama
 
-İstemci geçerli bir Firebase App Check jetonuyla `europe-west3` bölgesindeki callable fonksiyonlarını çağırır. Başarılı yanıtın `data.token` değerini Firebase Auth `signInWithCustomToken` metoduna iletir. İlk oturum açılışında Firebase Auth kullanıcıyı oluşturur. E-posta sağlayıcısı gerekmez.
+Flutter adı NFKC ile düzenler, boşlukları birleştirir, Türkçe küçük harfe
+ve NFC biçimine çevirir. Ad, blok ve odayı sıralı JSON dizisi yapar. Blok ve oda büyük harfe çevrilir. UTF-8 SHA-256 özetiyle `<hex>@pin.forder.invalid`
+oluşturur. Bu adres bir posta kutusu değildir. Altı ASCII rakamlı PIN,
+baştaki sıfırlar korunarak yalnızca Auth parolası olarak gönderilir.
+Aynı ad, blok ve oda birlikte tek hesap tanımlar. E-posta ile kurtarma yoktur. Normalizasyonu değiştirmek
+mevcut girişleri bozar. Ad özeti gizli değildir ve kimliği doğrulamaz.
+Sunucu tarafında özel deneme sayacı, PIN biçimi denetimi veya ad ile
+hesap adresinin eşleştiğine dair garanti yoktur. İstemci dışından kayıt
+mümkündür. Telefon sahipliği doğrulanmaz.
 
-| Fonksiyon | İstek alanları (string) |
-|---|---|
-| registerPin | fullName, roomNumber, phoneNumber, password |
-| loginPin | fullName, password |
-
-- PIN tam altı ASCII rakamıdır. Başındaki sıfırlar korunur. Telefon E.164 biçimine dönüştürülür. Telefon sahipliği doğrulanmaz.
-- Ad NFKC ile normalleştirilir. Ardışık boşluklar birleştirilir ve Türkçe küçük harfe dönüştürülen adın SHA-256 özeti belge anahtarı olur. Aynı anahtarı isteyen iki işlemden biri kazanır. Diğeri `already-exists` alır. Gerçek adaşlar için yönetici desteği gerekir. Ad tek başına kimlik kanıtı değildir.
-- `pinAccounts/{nameHash}` yalnızca sunucuya açıktır. Rastgele UID, salt ve Secret Manager'daki PIN_PEPPER ile HMAC uygulanmış PIN'in scrypt doğrulayıcısını tutar. Profil ve ad kaydı aynı işlemde oluşturulur. PIN düz metin olarak saklanmaz. Gizli anahtarı geçiş planı olmadan değiştirmek mevcut girişleri engeller.
-- `pinAttempts/{key}` sunucuda 15 dakikalık sayaç tutar. IP başına 20 kayıt ve 60 giriş, hesap başına 6 giriş denemesi kabul edilir. Başarılı giriş hesap sayacını sıfırlar. Kurallar bu koleksiyonları istemcilere kapatır.
-- Uygulama erişimi için sunucunun verdiği `pinSession` yetkisi veya etkin yönetici kaydı gerekir. Hatalı ad ve yanlış PIN aynı hatayı döndürür. Etkin olmayan kullanıcıya yeni giriş jetonu verilmez.
+Auth kaydından sonra kullanıcı kendi UID belgesini işlemle oluşturur.
+Yarım kalırsa aynı ad, blok, oda ve PIN ile kayıt tekrar denenebilir. Var olan
+profilin üzerine yazılamaz. App Check Android yapılandırması korunur.
 
 ## Firestore
 
 | Yol | İçerik ve erişim |
 |---|---|
-| users/{uid} | fullName, roomNumber, phoneNumber, isActive, banUntil, banMatch, noShowCount, createdAt. Profil sahibi ve etkin yöneticiler okuyabilir. Yalnızca sunucu oluşturur. |
+| users/{uid} | fullName, dormBlock, roomNumber, phoneNumber, isActive, banUntil, banMatch, noShowCount, createdAt. Profil sahibi ve etkin yöneticiler okuyabilir. Sahibi varsayılan değerlerle bir defa oluşturur. |
 | admins/{uid} | enabled alanı yetki verir. İstemci yazamaz. |
 | fields/main | name, active, updatedAt. Yönetici yeni rezervasyonları durdurabilir. Kayıt yoksa saha açık kabul edilir. |
 | match_slots/slot_{UTC başlangıç milisaniyesi} | matchId, startTime, endTime, regularCapacity, substituteCapacity, regularPlayerIds, substitutePlayerIds, createdAt, updatedAt. Tek saha, bir saat, 14 asil ve 2 yedek. |
@@ -31,49 +35,19 @@ Hedef proje `forder-01414`. Yerel testler yalnızca `demo-forder-spark` projesin
 | users/{uid}/notifications/{eventId} | type, matchId, matchStartTime, createdAt, readAt. Sunucu oluşturur. Sahibi okur ve bir kez okundu işareti koyar. |
 | fcm_tokens/{uid} | tokens, updatedAt. Yalnızca sahibi erişir. |
 
-Rezervasyon işlemi profil ve saat belgesini okur. Kadro ve saat aynı işlemde güncellenir. Kurallar getAfter ile sonuçları denetler. Asil iptalinde sıradaki ilk yedek asile alınır. Bildirim fonksiyonu roster güncellemesini dinler. Tekrarlanan olay aynı bildirim belgesini kullanır.
+Rezervasyon işlemi profil ve saat belgesini okur. Kadro ve saat aynı işlemde güncellenir. Kurallar getAfter ile sonuçları denetler. Asil iptalinde sıradaki ilk yedek asile alınır. Terfi işlemi için sunucu gerekmez. Otomatik push ve gelen kutusu bildirimi üretilmez.
 
 Kişisel rezervasyon sorgusu için roster koleksiyon grubunda userId, status, matchStartTime artan indeksi tanımlıdır. Önceki participants indeksi geçiş sırasında silinmemesi için korunur. Emülatör canlı indeksin oluşturulduğunu doğrulamaz.
 
-## Canlıya geçiş öncesi
-
-**Eski mobil sürüm bu sözleşmeyle uyumlu değildir.** İstemci telefon tabanlı girişten callable akışına geçmeli, App Check etkinleştirilmeli, dormBlock zorunluluğu kaldırılmalı ve yeni yollar kullanılmalıdır. Önceki participants ve messages yolları istemcilere kapalıdır. Kurallar eski belgeleri veya cihaz önbelleklerini silmez.
-
-Canlı veri varsa önce yedek alın. Kimliği doğrulanmış eski hesapların UID değerlerini koruyarak ad çakışmalarını çözün ve güvenli PIN belirleme süreci uygulayın. Eski kadro ve mesajları yalnızca izin verilen alanları seçerek taşıyın. Aktif maçlarda saat ve kadro tutarlılığını doğrulayın. Geçiş tamamlanmadan kayıt uçlarını açmak başkalarının mevcut adları almasına yol açabilir. Eski yetkileri kaldırmadan önce yönetici erişimini kontrol edin.
-
-## Yerel doğrulama
-
-Node.js 22, Java 21 ve Firebase CLI kullanın. Testler demo verilerini temizler. Gerekirse tests ve functions dizinlerinde npm ci çalıştırın.
+## Doğrulama
 
 ```bash
-npm --prefix functions run build
-firebase emulators:exec --config firebase.test.json --project demo-forder-spark --only auth,firestore 'node --test --test-concurrency=1 tests/*.test.mjs && node --test functions/promotion.test.cjs'
+flutter analyze
+flutter test
+npm --prefix tests ci
+firebase emulators:exec --config firebase.test.json --project demo-forder-spark --only auth,firestore 'node --test --test-concurrency=1 tests/*.test.mjs'
 ```
 
-HTTP testi için functions/.secret.local içinde yalnızca emülatöre özgü, en az 32 karakterlik PIN_PEPPER değeri tanımlayın. Dosyayı depoya eklemeyin. App Check yalnızca yerel Functions emülatöründe devre dışıdır.
-
-```bash
-firebase emulators:exec --config firebase.test.json --project demo-forder-spark --only auth,firestore,functions 'node tests/pin-http.mjs'
-```
-
-## Dağıtım sırası
-
-Aşağıdaki komutlar proje kökünden çalıştırılır. Dağıtım öncesi Firebase Console üzerinden varsayılan Firestore veritabanını, Auth etkinliğini ve Blaze planını kontrol edin. Functions için Secret Manager, IAM Credentials API ve çalıştıran hizmet hesabında kendi adına iam.serviceAccounts.signBlob yetkisi gerekir. App Check uygulama kaydını tamamlayın. Üretimde gerçek cihazdan doğrulayın.
-
-```bash
-firebase login
-firebase projects:list
-firebase firestore:databases:list --project forder-01414
-gcloud billing projects describe forder-01414
-firebase deploy --only firestore:indexes --project forder-01414
-```
-
-İndekslerin hazır olmasını bekleyin. Geçiş penceresinde eski istemcileri durdurun. İlk kurulumda PIN_PEPPER için en az 32 rastgele baytlık gizli bir değer kullanın. Mevcut bir değeri kontrol etmeden değiştirmeyin.
-
-```bash
-firebase functions:secrets:set PIN_PEPPER --project forder-01414
-firebase deploy --only firestore:rules --project forder-01414
-firebase deploy --only functions:registerPin,functions:loginPin,functions:notifyPromotedSubstitute --project forder-01414
-```
-
-[Özel jetonlar](https://firebase.google.com/docs/auth/admin/create-custom-tokens) · [App Check](https://firebase.google.com/docs/app-check/cloud-functions) · [Firestore alan erişimi](https://firebase.google.com/docs/firestore/security/rules-fields) · [İşlemler](https://firebase.google.com/docs/firestore/manage-data/transactions) · [Cloud Functions](https://firebase.google.com/docs/functions/get-started)
+Eski functions dizini ve tests/pin-http.mjs Spark akışında kullanılmaz.
+Canlıda Authentication sağlayıcısını, Play Integrity imzasını ve cihazda
+kayıt, giriş, rezervasyon, iptal, kadro gizliliği ve sohbeti doğrulayın.

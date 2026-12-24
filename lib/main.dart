@@ -1,4 +1,3 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -36,8 +35,6 @@ Future<void> main() async {
     final host = defaultTargetPlatform == TargetPlatform.android && !kIsWeb
         ? '10.0.2.2'
         : 'localhost';
-    FirebaseFunctions.instanceFor(region: 'europe-west3')
-        .useFunctionsEmulator(host, 5001);
     await FirebaseAuth.instance.useAuthEmulator(host, 9099);
     if (kIsWeb) {
       await FirebaseAuth.instance.setPersistence(Persistence.SESSION);

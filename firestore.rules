@@ -2,9 +2,9 @@ rules_version = '2';
 
 // ===============================================================
 // Data Model and Access
-// App access requires a PIN session or an enabled administrator.
+// App access requires a Firebase password session or an enabled administrator.
 // Authentication internals and legacy participants/messages paths are
-// server-only by default. Only backend code creates user profiles.
+// server-only by default. Owners can initialize only their own profile.
 // ===============================================================
 //
 // Collection: admins
@@ -20,6 +20,7 @@ rules_version = '2';
 // Fields (exact keys required):
 //   - fullName: string (required, 1..100 chars, non-blank, immutable)
 //   - phoneNumber: string (required, E.164 ^[+][1-9][0-9]{7,14}$, immutable)
+//   - dormBlock: string (required, private, immutable)
 //   - roomNumber: string (required, 1..100 chars, non-blank, immutable)
 //   - isActive: bool (required; true on create; admin-mutable only)
 //   - banUntil: timestamp | null (required; null on create; updated on 4th report or revoked by admin)
@@ -91,9 +92,15 @@ service cloud.firestore {
     // Helper Functions
     // ===============================================================
 
+    function isPlayerSession() {
+      return request.auth != null
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'password'
+        && request.auth.token.get('email', '').matches('^[a-f0-9]{64}@pin[.]forder[.]invalid$');
+    }
+
     function hasAppSession() {
       return request.auth != null
-        && (request.auth.token.get('pinSession', false) == true || isAdmin());
+        && (isPlayerSession() || isAdmin());
     }
 
     function me() {
@@ -191,11 +198,12 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return hasExactKeys(data, [
-          'fullName', 'phoneNumber', 'roomNumber',
+          'fullName', 'phoneNumber', 'dormBlock', 'roomNumber',
           'isActive', 'banUntil', 'banMatch', 'noShowCount', 'createdAt'
         ])
         && isNonBlankString(data.fullName, 100)
         && isValidPhoneNumber(data.phoneNumber)
+        && isNonBlankString(data.dormBlock, 100)
         && isNonBlankString(data.roomNumber, 100)
         && data.isActive is bool
         && (data.banUntil == null || data.banUntil is timestamp)
@@ -489,7 +497,13 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if isOwner(uid) || isAdmin();
       allow list: if isAdmin();
-      allow create: if false;
+      allow create: if isPlayerSession() && me() == uid
+        && isValidUser(request.resource.data)
+        && request.resource.data.isActive == true
+        && request.resource.data.banUntil == null
+        && request.resource.data.banMatch == null
+        && request.resource.data.noShowCount == 0
+        && request.resource.data.createdAt == request.time;
       allow update: if isValidUser(request.resource.data)
         && (isValidAdminUserUpdate() || isValidNoShowBanUpdate(uid));
       allow delete: if false;

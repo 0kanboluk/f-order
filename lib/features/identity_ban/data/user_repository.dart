@@ -36,6 +36,27 @@ class UserRepository {
     );
   }
 
+  Future<AppUser> createProfile(AppUser profile) async {
+    final ref = _users.doc(profile.uid);
+    await _db.runTransaction((tx) async {
+      if ((await tx.get(ref)).exists) {
+        throw StateError('Profile already exists');
+      }
+      tx.set(ref, {
+        'fullName': profile.fullName,
+        'phoneNumber': profile.phoneNumber,
+        'dormBlock': profile.dormBlock,
+        'roomNumber': profile.roomNumber,
+        'isActive': true,
+        'banUntil': null,
+        'banMatch': null,
+        'noShowCount': 0,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
+    return profile;
+  }
+
   /// Retrieves a user profile by Firebase Authentication UID
   Future<AppUser?> getUser(String uid) async {
     final document = await _users.doc(uid).get();

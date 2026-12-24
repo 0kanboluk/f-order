@@ -41,13 +41,13 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyD3P3JTp7SdOpb1CU7aE5GTAiajDONq0ng',
-    appId: '1:717796763395:web:036d28e1411ddad67c2b36',
-    messagingSenderId: '717796763395',
-    projectId: 'forder-d7876',
-    authDomain: 'forder-d7876.firebaseapp.com',
-    storageBucket: 'forder-d7876.firebasestorage.app',
-    measurementId: 'G-C7PGNVS12M',
+    apiKey: 'AIzaSyB2xXk2t9UX8t5lFPfMoIUJHMrumGNUeg4',
+    appId: '1:193197898233:web:c66e8b8e2fdef4c67a2528',
+    messagingSenderId: '193197898233',
+    projectId: 'forder-01414',
+    authDomain: 'forder-01414.firebaseapp.com',
+    storageBucket: 'forder-01414.firebasestorage.app',
+    measurementId: 'G-3MEHSXNY8B',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
@@ -76,13 +76,5 @@ class DefaultFirebaseOptions {
     iosBundleId: 'com.example.forderApplication',
   );
 
-  static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyD3P3JTp7SdOpb1CU7aE5GTAiajDONq0ng',
-    appId: '1:717796763395:web:604fa2a0af29ac5e7c2b36',
-    messagingSenderId: '717796763395',
-    projectId: 'forder-d7876',
-    authDomain: 'forder-d7876.firebaseapp.com',
-    storageBucket: 'forder-d7876.firebasestorage.app',
-    measurementId: 'G-69FR4S2V6S',
-  );
+  static const FirebaseOptions windows = web;
 }

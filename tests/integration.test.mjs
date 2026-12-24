@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
@@ -5,7 +6,8 @@ import { initializeApp, deleteApp } from 'firebase/app';
 import {
   getAuth,
   connectAuthEmulator,
-  signInWithCustomToken,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
   signOut,
 
 } from 'firebase/auth';
@@ -27,7 +29,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import {
-  environment,
+  environment, playerToken,
   projectId,
   makeProfile,
   user,
@@ -46,7 +48,7 @@ import {
 } from './client.mjs';
 
 let env;
-const as = (id) => env.authenticatedContext(id, {pinSession:true}).firestore();
+const as = (id) => env.authenticatedContext(id, playerToken).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
 const seed = async (fn) => env.withSecurityRulesDisabled((c) => fn(c.firestore()));
 
@@ -58,21 +60,10 @@ after(async () => {
   if (env) await env.cleanup();
 });
 
-const registration = {fullName:'  İpek   Yılmaz ', roomNumber:'304', phoneNumber:'0555 123 4567', password:'012345'};
-const login = {fullName:'ipek yılmaz', password:'012345'};
-let backend;
-before(async () => {
+test('I01 Spark password registration, profile creation and PIN login', async () => {
   for (const key of ['FIRESTORE_EMULATOR_HOST','FIREBASE_AUTH_EMULATOR_HOST']) {
     assert.match(process.env[key] || '', /^(localhost|127\.0\.0\.1):[0-9]+$/);
   }
-  process.env.GCLOUD_PROJECT = projectId;
-  process.env.PIN_PEPPER = 'emulator-only-disposable-key-never-use-live';
-  backend = await import('../functions/lib/index.js');
-});
-const call = (name, data) => backend[name].run({data, rawRequest:{ip:'127.0.0.1'}});
-
-test('I01 real custom-token registration and login with normalized Turkish name and leading zero PIN', async () => {
-  if (!process.env.FIREBASE_AUTH_EMULATOR_HOST) throw Error('Start Auth emulator too');
   const app = initializeApp(
     {
       projectId,
@@ -90,21 +81,22 @@ test('I01 real custom-token registration and login with normalized Turkish name 
     const [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
     connectFirestoreEmulator(db, host, Number(port));
 
-    const {token} = await call('registerPin', registration);
-    const {user:account} = await signInWithCustomToken(auth, token);
+    const email = createHash('sha256').update('ipek yılmaz'+Date.now()).digest('hex')+'@pin.forder.invalid';
+    const {user:account} = await createUserWithEmailAndPassword(auth,email,'012345');
     const id = account.uid;
+    await assertSucceeds(setDoc(user(db,id), {...makeProfile(),fullName:'İpek Yılmaz'}));
     const profile = (await getDoc(user(db, id))).data();
     assert.equal(profile.fullName, 'İpek Yılmaz');
     assert.equal(profile.phoneNumber, '+905551234567');
     assert.equal(profile.roomNumber, '304');
-    assert.ok(!('password' in profile) && !('dormBlock' in profile));
+    assert.ok(!('password' in profile) && profile.dormBlock === 'A');
     await signOut(auth);
-    await assert.rejects(call('loginPin', {...login, password:'123456'}), {code:'unauthenticated'});
-    const result = await call('loginPin', login);
-    assert.equal((await signInWithCustomToken(auth, result.token)).user.uid, id);
+    await assert.rejects(signInWithEmailAndPassword(auth,email,'123456'));
+    assert.equal((await signInWithEmailAndPassword(auth,email,'012345')).user.uid,id);
+    await assert.rejects(createUserWithEmailAndPassword(auth,email,'012345'));
     await assertSucceeds(getDoc(user(db, id)));
     await assertFails(getDoc(user(env.authenticatedContext(id).firestore(), id)));
-    await assertFails(setDoc(user(as('direct'), 'direct'), makeProfile()));
+    await assertFails(setDoc(user(as('direct'), 'victim'), makeProfile()));
     await assertFails(getDoc(user(anon(), id)));
     await assertFails(getDoc(user(as('other'), id)));
     await assertFails(
@@ -473,20 +465,21 @@ test('I10 private notification can only be acknowledged once by its owner', asyn
   await assertFails(deleteDoc(ref));
 });
 
-test('I11 PIN format, required fields, unknown fields and duplicate registration race', async () => {
-  for (const password of [123456,'12345','1234567','abcdef','12 345','１２３４５６','123456\n']) {
-    await assert.rejects(call('registerPin', {...registration,password}), {code:'invalid-argument'});
-    await assert.rejects(call('loginPin', {...login,password}), {code:'invalid-argument'});
+test('I11 profile defaults, ownership and password provider are mandatory', async () => {
+  for (const extra of [{isActive:false},{banMatch:'fake'},{banUntil:Timestamp.now()},
+      {createdAt:Timestamp.fromMillis(0)},{password:'012345'},{admin:true},
+      {dormBlock:' '},{roomNumber:''},{fullName:' '},{phoneNumber:'bad'},{noShowCount:1}]) {
+    await assertFails(setDoc(user(as('new'),'new'), {...makeProfile(),...extra}));
   }
-  for (const data of [{...registration,roomNumber:''},{...registration,phoneNumber:'bad'},
-      {...registration,dormBlock:'A'},{...registration,fullName:' '}]) {
-    await assert.rejects(call('registerPin',data), {code:'invalid-argument'});
+  for (const token of [{pinSession:true},{...playerToken,email:'wrong@example.com'},
+      {...playerToken,firebase:{sign_in_provider:'anonymous'}}]) {
+    const db = env.authenticatedContext('new',token).firestore();
+    await assertFails(setDoc(user(db,'new'),makeProfile()));
   }
-  const results = await Promise.allSettled([registration,{...registration,...login}].map(data => call('registerPin',data)));
-  assert.equal(results.filter(r => r.status === 'fulfilled').length,1);
-  assert.equal(results.find(r => r.status === 'rejected').reason.code,'already-exists');
-  for (let i=0;i<6;i++) await assert.rejects(call('loginPin',{...login,password:'999999'}),{code:'unauthenticated'});
-  await assert.rejects(call('loginPin',login), {code:'resource-exhausted'});
+  const db=as('new');
+  await assertSucceeds(setDoc(user(db,'new'),makeProfile()));
+  await assertFails(setDoc(user(db,'new'),{...makeProfile(),roomNumber:'999'}));
+  await assertFails(getDocs(collection(db,'users')));
 });
 
 test('I12 roster, messages and old paths cannot expose private contact data', async () => {
@@ -507,6 +500,7 @@ test('I12 roster, messages and old paths cannot expose private contact data', as
   await assertFails(getDoc(user(b,'a')));
   await assertSucceeds(getDoc(user(as('admin'),'a')));
   for (const path of ['participants/a','messages/old']) await assertFails(getDoc(doc(b,'match_slots',id,path)));
+  await assertFails(updateDoc(participant(a,id,'a'), {dormBlock:'A'}));
   await assertFails(updateDoc(participant(a,id,'a'), {roomNumber:'304'}));
   await assertFails(setDoc(message(a,id,'bad'), {...chat('a',Timestamp.fromMillis(start+3600000)),room:'304'}));
   for (const path of ['pinAccounts/test','pinAttempts/test']) await assertFails(getDoc(doc(b,path)));

@@ -148,6 +148,36 @@ void main() {
       expect(ProfileValidator.validateFullName('Test Student'), isNull);
     });
 
+    test('Spark identifiers normalize Turkish names and whitespace', () {
+      final email = ProfileValidator.accountEmail(
+        '  İpek   YILMAZ ',
+        'A',
+        '304',
+      );
+      expect(email, ProfileValidator.accountEmail('ipek yılmaz', 'A', '304'));
+      expect(
+        email,
+        ProfileValidator.accountEmail('I\u0307pek Yılmaz', 'A', '304'),
+      );
+      expect(
+        email,
+        isNot(ProfileValidator.accountEmail('İpek Yilmaz', 'A', '304')),
+      );
+      expect(
+        email,
+        ProfileValidator.accountEmail('İpek Yılmaz', ' a ', ' 304 '),
+      );
+      expect(
+        email,
+        isNot(ProfileValidator.accountEmail('İpek Yılmaz', 'B', '304')),
+      );
+      expect(
+        email,
+        isNot(ProfileValidator.accountEmail('İpek Yılmaz', 'A', '305')),
+      );
+      expect(email, matches(RegExp(r'^[a-f0-9]{64}@pin[.]forder[.]invalid$')));
+    });
+
     test('Rejects empty full names', () {
       expect(ProfileValidator.validateFullName('   '), isNotNull);
     });

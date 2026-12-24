@@ -15,11 +15,11 @@ import {
   orderBy,
   limit,
 } from 'firebase/firestore';
-import { environment, fixture, slot, slotId, chat, match, message, user } from './client.mjs';
+import { environment, playerToken, fixture, slot, slotId, chat, match, message, user } from './client.mjs';
 
 let env;
 let id;
-const as = (uid) => env.authenticatedContext(uid, {pinSession:true}).firestore();
+const as = (uid) => env.authenticatedContext(uid, playerToken).firestore();
 const seed = (fn) => env.withSecurityRulesDisabled((c) => fn(c.firestore()));
 let m;
 

@@ -1,4 +1,4 @@
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,6 +18,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
 
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _block = TextEditingController();
   final _room = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
@@ -28,7 +29,14 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   /// Releases all registration form controllers
   @override
   void dispose() {
-    for (final controller in [_name, _phone, _room, _password, _confirmation]) {
+    for (final controller in [
+      _name,
+      _phone,
+      _block,
+      _room,
+      _password,
+      _confirmation,
+    ]) {
       controller.dispose();
     }
 
@@ -51,6 +59,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             password: _password.text,
             fullName: _name.text,
             phoneNumber: _phone.text,
+            dormBlock: _block.text,
             roomNumber: _room.text,
           );
 
@@ -61,10 +70,17 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       if (mounted) {
         setState(
           () => _error =
-              error is FirebaseFunctionsException &&
-                  error.code == 'already-exists'
-              ? 'This full name is already registered. Contact the administrator.'
-              : 'Registration could not be completed. Please try again.',
+              error is StateError ||
+                  (error is FirebaseAuthException &&
+                      [
+                        'email-already-in-use',
+                        'invalid-credential',
+                        'wrong-password',
+                      ].contains(error.code))
+              ? 'This name, block and room are already registered. Try signing in.'
+              : error is FirebaseException
+              ? 'Registration failed (${error.plugin}/${error.code}). Please retry.'
+              : 'Registration failed (${error.runtimeType}). Please retry.',
         );
       }
     } finally {
@@ -119,6 +135,12 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     hintText: '0555 123 45 67',
                     validator: ProfileValidator.validatePhoneNumber,
                     keyboardType: TextInputType.phone,
+                  ),
+                  _field(
+                    controller: _block,
+                    label: 'Dormitory block',
+                    hintText: 'e.g. A',
+                    validator: ProfileValidator.validateDormBlock,
                   ),
                   _field(
                     controller: _room,

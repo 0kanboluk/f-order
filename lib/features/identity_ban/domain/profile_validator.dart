@@ -1,3 +1,8 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:unorm_dart/unorm_dart.dart' as unicode;
+
 /// Validates user registration and login information
 ///
 /// Returns an error message for invalid input or null for valid input
@@ -5,12 +10,36 @@
 class ProfileValidator {
   const ProfileValidator._();
 
+  static String normalizeName(String name) =>
+      unicode.nfkc(name).trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  // Stable Firebase Auth identifier only. No mailbox or recovery address.
+  static String accountEmail(String fullName, String block, String room) {
+    final name = normalizeName(fullName)
+        .replaceAll('İ', 'i')
+        .replaceAll('I', 'ı')
+        .toLowerCase();
+    final identity = jsonEncode([
+      unicode.nfc(name),
+      normalizeLocation(block),
+      normalizeLocation(room),
+    ]);
+    final digest = sha256.convert(utf8.encode(identity));
+    return '$digest@pin.forder.invalid';
+  }
+
+  static String normalizeLocation(String value) =>
+      normalizeName(value).toUpperCase();
+
   /// Validates the user's full name
   static String? validateFullName(String? value) {
-    final name = value?.trim() ?? '';
+    final name = normalizeName(value ?? '');
 
     if (name.isEmpty) {
       return 'Full name is required';
+    }
+    if (!RegExp(r"^\p{L}[\p{L}\p{M} .’'-]*$", unicode: true).hasMatch(name)) {
+      return 'Enter a valid full name';
     }
     if (name.length > 100) {
       return 'Full name is too long';
@@ -47,7 +76,7 @@ class ProfileValidator {
 
   /// Validates the dormitory block identifier
   static String? validateDormBlock(String? value) {
-    final block = value?.trim() ?? '';
+    final block = normalizeLocation(value ?? '');
 
     if (block.isEmpty || block.length > 100) {
       return 'Enter a valid dormitory block';
@@ -57,7 +86,7 @@ class ProfileValidator {
 
   /// Validates the dormitory room number
   static String? validateRoomNumber(String? value) {
-    final room = value?.trim() ?? '';
+    final room = normalizeLocation(value ?? '');
 
     if (room.isEmpty || room.length > 100) {
       return 'Enter a valid room number';
@@ -67,7 +96,7 @@ class ProfileValidator {
 
   /// Validates an email address if email authentication is used
   static String? validateEmail(String? value) {
-    final email = value?.trim() ?? '';
+    final email = normalizeLocation(value ?? '');
 
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       return 'Enter a valid email address';

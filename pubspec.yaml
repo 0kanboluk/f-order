@@ -41,8 +41,9 @@ dependencies:
   flutter_riverpod: ^3.5.0
   firebase_messaging: ^17.2.0
   intl: ^0.20.3
-  cloud_functions: ^7.2.0
   firebase_app_check: ^0.5.3
+  crypto: ^3.0.8
+  unorm_dart: ^0.3.4
 
 dev_dependencies:
   flutter_test:

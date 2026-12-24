@@ -30,9 +30,15 @@ export async function environment() {
   });
 }
 
+export const playerToken = {
+  firebase: {sign_in_provider: 'password'},
+  email: 'a'.repeat(64) + '@pin.forder.invalid',
+};
+
 export const contact = {
   fullName: 'Test student',
   phoneNumber: '+905551234567',
+  dormBlock: 'A',
   roomNumber: '304',
 };
 
